@@ -16,6 +16,8 @@
     background: radial-gradient(ellipse at 50% 40%, #1d44a8 0%, #14318a 26%, #0c1f66 52%, #071349 76%, #040b2c 100%);
     will-change: transform;
     overflow: hidden;
+    touch-action: none;   /* 手机上左右拖动旋转蛋糕时，禁止浏览器滚动/缩放 */
+    cursor: grab;
   }
   #stage canvas {
     position: absolute;
@@ -98,7 +100,7 @@
     <button id="btn-fireworks">放烟花</button>
     <button id="btn-replay">重播</button>
   </div>
-  <div id="hint">点击任意处开启音乐并放烟花 · 按 R 重播</div>
+  <div id="hint">点击开启音乐 · 左右拖动旋转蛋糕 · 按 R 重播</div>
   <div id="fallback" hidden>当前浏览器不支持 WebGL，请更换 Chrome / Edge 打开</div>
 </div>
 
@@ -171,7 +173,8 @@
     H = window.innerHeight;
     DPR = Math.min(window.devicePixelRatio || 1, 2);
     aspect = W / H;
-    camZ = 800 * clamp(1.15 / aspect, 1, 2.2);
+    // 蛋糕加宽、加高后，镜头稍微拉远一点，给上方“祝你生日快乐”烟花留出空间
+    camZ = 800 * clamp(1.3 / aspect, 1.15, 2.5);
     viewH = 2 * camZ * Math.tan(45 * Math.PI / 360);
     viewW = viewH * aspect;
     S = camZ / 800;
@@ -198,8 +201,8 @@
   }
   // 蛋糕在屏幕上的中心和半径
   function cakeProjection() {
-    const p = projectWorld(0, 60);
-    return { cx: p.x, cy: p.y, R: 146 * p.ppu };
+    const p = projectWorld(0, 45);
+    return { cx: p.x, cy: p.y, R: 190 * p.ppu };
   }
 
   /* =========================================================
@@ -453,15 +456,17 @@
       idx++;
     }
 
-    const cakeBottom = -155;
-    const tierH = 60;
-    // 自下而上的五层配色：粉紫 / 奶油黄 / 薄荷绿 / 天蓝 / 粉红
+    const cakeBottom = -190;
+    const tierH = 50;
+    // 自下而上的六层配色：粉紫 / 蜜桃橙 / 奶油黄 / 薄荷绿 / 天蓝 / 粉红
+    // 半径在原来基础上整体变宽约 1.3 倍，并新增了第二层“蜜桃橙”
     const tiers = [
-      { r: 146, c: [0.88, 0.56, 0.92] },
-      { r: 125, c: [0.95, 0.84, 0.55] },
-      { r: 104, c: [0.55, 0.92, 0.70] },
-      { r: 83,  c: [0.52, 0.78, 1.00] },
-      { r: 62,  c: [1.00, 0.52, 0.78] }
+      { r: 190, c: [0.88, 0.56, 0.92] },
+      { r: 165, c: [1.00, 0.72, 0.58] },
+      { r: 140, c: [0.95, 0.84, 0.55] },
+      { r: 116, c: [0.55, 0.92, 0.70] },
+      { r: 91,  c: [0.52, 0.78, 1.00] },
+      { r: 66,  c: [1.00, 0.52, 0.78] }
     ];
     const cakeTop = cakeBottom + tiers.length * tierH;
 
@@ -472,7 +477,7 @@
     const nTiers = N - nBase - nAmbient - nTopper - nFlame;
     const sumR = tiers.reduce((a, t) => a + t.r, 0);
 
-    // ---- 1) 五层蛋糕主体 ----
+    // ---- 1) 六层蛋糕主体 ----
     let tierBudget = nTiers;
     tiers.forEach((tier, ti) => {
       const isLast = ti === tiers.length - 1;
@@ -538,13 +543,13 @@
     for (let n = 0; n < nBase; n++) {
       const theta = Math.random() * Math.PI * 2;
       if (Math.random() < 0.72) {
-        const rr = 150 + Math.pow(Math.random(), 0.65) * 105;
-        const y = cakeBottom - 8 + (Math.random() - 0.5) * 10 + (rr - 150) * 0.04;
+        const rr = 195 + Math.pow(Math.random(), 0.65) * 136;
+        const y = cakeBottom - 8 + (Math.random() - 0.5) * 10 + (rr - 195) * 0.04;
         const c = hslToRgb(0.84 + Math.random() * 0.14, 0.3 + Math.random() * 0.3, 0.62 + Math.random() * 0.2);
         put(Math.cos(theta) * rr, y, Math.sin(theta) * rr, c, 0.5 + Math.random() * 0.8, 0);
       } else {
-        const rr = 150 + Math.random() * 130;
-        const y = cakeBottom + Math.random() * 390;
+        const rr = 195 + Math.random() * 170;
+        const y = cakeBottom + Math.random() * 460;
         const c = hslToRgb(0.8 + Math.random() * 0.2, 0.25 + Math.random() * 0.35, 0.6 + Math.random() * 0.22);
         put(Math.cos(theta) * rr, y, Math.sin(theta) * rr, c, 0.45 + Math.random() * 0.7, 0);
       }
@@ -844,6 +849,13 @@
   let stepTimer = 0;
   let morphDur = 1;
 
+  // 手动拖动旋转蛋糕用的状态
+  let dragging = false;
+  let dragId = -1;
+  let dragLastX = 0;
+  let dragDownX = 0;
+  let dragDownY = 0;
+
   function startStep(idx) {
     stepIdx = idx;
     stepTimer = 0;
@@ -879,7 +891,8 @@
       // 蛋糕成形时自转权重从 0 平滑升到 1，随后匀速旋转
       const k = clamp(stepTimer / (morphDur * 0.9), 0, 1);
       rotW = k * k * (3 - 2 * k);
-      rot += dt * 0.24 * rotW;
+      // 手指/鼠标按住拖动时暂停自动旋转，松手后继续自动转
+      if (!dragging) rot += dt * 0.24 * rotW;
     }
 
     // 星空只在蛋糕阶段出现
@@ -977,11 +990,54 @@
     }
   }
 
+  // 字形采样缓存：同一个字的采样点只需要算一次
+  const glyphCache = {};
+  function getGlyph(ch) {
+    if (!glyphCache[ch]) glyphCache[ch] = sampleGlyph(ch, 120, 4);
+    return glyphCache[ch];
+  }
+
   class Firework {
-    constructor(x, y, power) {
+    constructor(x, y, power, opts) {
+      opts = opts || {};
       this.hue = pick(RAINBOW);
       const spread = rand(10, 40);
       this.sparks = [];
+      this.delay = opts.delay || 0;     // 延迟起爆：让“祝你生日快乐”一个字接一个字炸开
+      this.age = 0;
+      this.isChar = !!opts.char;        // 是否是“炸开后拼出一个字”的文字烟花
+      this.duration = 3.0;              // 文字烟花从起爆到完全消失的时间（秒）
+
+      if (this.isChar) {
+        // 文字烟花：每颗火花先向四周炸开，再飞向字形上的目标点，最后拼成一个字
+        const g = getGlyph(opts.char);
+        const nPts = g.pts.length / 2;
+        const count = Math.floor((isMobile ? 110 : 190) * (0.85 + power * 0.25));
+        const charH = opts.charH || 72;
+        const sc = charH / g.h;
+        const gcx = (g.minX + g.maxX) / 2;
+        const gcy = (g.minY + g.maxY) / 2;
+        for (let i = 0; i < count; i++) {
+          const k = Math.floor(i * nPts / count);   // 均匀取字形上的采样点
+          const tx = x + (g.pts[k * 2] - gcx) * sc + rand(-1.4, 1.4);
+          const ty = y + (g.pts[k * 2 + 1] - gcy) * sc + rand(-1.4, 1.4);
+          const a = Math.random() * Math.PI * 2;
+          const sp = rand(55, 215) * power;
+          this.sparks.push({
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            fx: x, fy: y,          // 自由飞散时的位置
+            tx: tx, ty: ty,        // 字形目标位置
+            formAt: rand(0.28, 0.42),   // 每颗火花开始聚拢的时间点
+            size: rand(1.5, 2.8),
+            hue: this.hue + rand(-spread, spread),
+            white: Math.random() < 0.24,
+            phase: rand(0, 6.28)
+          });
+        }
+        return;
+      }
+
       const count = Math.floor((isMobile ? 55 : 85) * (0.75 + power * 0.4));
       const baseSpeed = rand(150, 270) * power * (Math.min(W, H) / 800 + 0.35);
 
@@ -1001,7 +1057,21 @@
       }
     }
     update(dt) {
+      if (this.delay > 0) { this.delay -= dt; return; }
+      this.age += dt;
       const drag = Math.exp(-dt * 1.7);
+
+      if (this.isChar) {
+        // 文字烟花：只更新自由飞散的位置，之后由 draw 里插值到字形目标点
+        for (const s of this.sparks) {
+          s.vx *= drag;
+          s.vy = s.vy * drag + 42 * dt;
+          s.fx += s.vx * dt;
+          s.fy += s.vy * dt;
+        }
+        return;
+      }
+
       for (const s of this.sparks) {
         if (s.life <= 0) continue;
         s.vx *= drag;
@@ -1012,9 +1082,51 @@
         s.life -= dt;
       }
     }
-    get dead() { return this.sparks.every((s) => s.life <= 0); }
+    get dead() {
+      if (this.isChar) return this.delay <= 0 && this.age > this.duration;
+      return this.sparks.every((s) => s.life <= 0);
+    }
     draw(c) {
+      if (this.delay > 0) return;
       c.globalCompositeOperation = 'lighter';
+
+      if (this.isChar) {
+        // 文字烟花：淡出 + 每颗火花从飞散位置缓动到字形目标位置
+        const age = this.age;
+        const fade = clamp((this.duration - age) / 0.7, 0, 1);
+        c.lineCap = 'round';
+        for (const s of this.sparks) {
+          const t = clamp((age - s.formAt) / 0.42, 0, 1);
+          const e = 1 - Math.pow(1 - t, 3);   // easeOutCubic：越接近字形速度越慢
+          const tw = 0.75 + 0.25 * Math.sin(age * (6 + s.size * 2) + s.phase);
+          const alpha = fade * tw;
+          const px = s.fx + (s.tx - s.fx) * e + Math.sin(age * 7 + s.phase) * 1.3 * e;
+          const py = s.fy + (s.ty - s.fy) * e + Math.cos(age * 5 + s.phase) * 1.3 * e;
+
+          // 飞散阶段画一小段拖尾，像真烟花
+          if (t < 1) {
+            c.strokeStyle = s.white
+              ? 'rgba(255,250,235,' + (0.55 * fade * (1 - t)) + ')'
+              : 'hsla(' + s.hue + ', 100%, 66%, ' + (0.5 * fade * (1 - t)) + ')';
+            c.lineWidth = Math.max(0.8, s.size * 0.8);
+            c.beginPath();
+            c.moveTo(s.fx - s.vx * 0.035, s.fy - s.vy * 0.035);
+            c.lineTo(s.fx, s.fy);
+            c.stroke();
+          }
+
+          // 火花本体：聚拢成字后是闪亮的小光点
+          const radius = s.size * (0.7 + 0.3 * tw) * (0.6 + 0.4 * e);
+          c.fillStyle = s.white
+            ? 'rgba(255,250,240,' + alpha + ')'
+            : 'hsla(' + s.hue + ', 100%, 68%, ' + alpha + ')';
+          c.beginPath();
+          c.arc(px, py, radius, 0, Math.PI * 2);
+          c.fill();
+        }
+        return;
+      }
+
       c.lineCap = 'round';
       for (const s of this.sparks) {
         if (s.life <= 0) continue;
@@ -1087,11 +1199,15 @@
       this.rings.push({ x: cx, y: cy, r: R * 0.4, maxR: R * 6.5, life: 0.65, maxLife: 0.65, hue: 190 });
       this.rings.push({ x: cx, y: cy, r: R * 0.2, maxR: R * 4.5, life: 0.45, maxLife: 0.45, hue: 320 });
 
-      // 围绕蛋糕一圈同时炸开烟花
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + rand(-0.3, 0.3);
-        const rr = R * rand(1.5, 2.6);
-        this.spawnFirework(cx + Math.cos(a) * rr * 1.15, cy + Math.sin(a) * rr * 0.75, rand(1.0, 1.45));
+      // 六朵烟花在画面上方依次炸开，每朵拼出一个字：祝你生日快乐
+      const greeting = '祝你生日快乐';
+      const charH = Math.max(38, Math.min(H * 0.08, 88, (W * 0.9) / (greeting.length * 1.15)));
+      const slot = Math.min(charH * 1.18, (W * 0.92) / greeting.length);
+      const rowW = slot * (greeting.length - 1);
+      const rowY = clamp(H * 0.095, 34, 104);
+      for (let i = 0; i < greeting.length; i++) {
+        const gx = W / 2 - rowW / 2 + i * slot;
+        this.fireworks.push(new Firework(gx, rowY, 1.0, { char: greeting[i], charH: charH, delay: i * 0.16 }));
       }
       // 彩带大爆发
       const nS = isMobile ? 16 : 30;
@@ -1271,8 +1387,11 @@
 
     // 背景音乐：循环播放 birthdayMusic.mp3，重播时也不打断，一直放到关闭页面
     const bgm = document.getElementById('bgm');
+    let bgmWanted = false;   // 用户是否已经想听音乐（自动续播时用）
     function playBgm() {
-      if (!bgm || !bgm.paused) return;
+      if (!bgm) return;
+      bgmWanted = true;
+      if (!bgm.paused) return;
       const p = bgm.play();
       if (p && p.catch) p.catch(() => {});   // 被浏览器拦截时静默忽略，等用户下次操作再试
     }
@@ -1282,11 +1401,45 @@
     window.addEventListener('touchstart', playBgm, { passive: true });
     window.addEventListener('keydown', playBgm);
 
-    // 点击任意位置 -> 在鼠标处炸一朵烟花
+    // 手机端容易因为网络卡顿、切到后台、来电等被系统暂停，这里做自动续播兜底
+    if (bgm) {
+      bgm.addEventListener('ended', () => { bgm.currentTime = 0; playBgm(); });   // 个别手机不认 loop，兜底重播
+      bgm.addEventListener('pause', () => {
+        if (bgmWanted && !document.hidden && bgm.currentTime > 0.2) setTimeout(playBgm, 300);
+      });
+      bgm.addEventListener('error', () => {
+        if (!bgmWanted) return;
+        setTimeout(() => { try { bgm.load(); } catch (err) {} playBgm(); }, 1500);
+      });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && bgmWanted) playBgm();
+    });
+
+    // 交互：轻点放烟花，按住左右拖动可以手动旋转蛋糕
     window.addEventListener('pointerdown', (e) => {
       if (e.target && e.target.closest && e.target.closest('#ui')) return;
-      fx.spawnFirework(e.clientX, e.clientY, 1.05);
+      dragging = true;
+      dragId = e.pointerId;
+      dragLastX = e.clientX;
+      dragDownX = e.clientX;
+      dragDownY = e.clientY;
     });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== dragId) return;
+      const dx = e.clientX - dragLastX;
+      dragLastX = e.clientX;
+      // 只有蛋糕阶段才需要旋转；拖动时暂停自动旋转，松手后恢复自动转
+      if (STEPS[stepIdx].shape === 'cake') rot += dx * 0.007;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (!dragging || e.pointerId !== dragId) return;
+      dragging = false;
+      dragId = -1;
+      const dist = Math.sqrt((e.clientX - dragDownX) * (e.clientX - dragDownX) + (e.clientY - dragDownY) * (e.clientY - dragDownY));
+      if (dist < 8) fx.spawnFirework(e.clientX, e.clientY, 1.05);   // 只有轻点（没拖动）才放烟花
+    });
+    window.addEventListener('pointercancel', () => { dragging = false; dragId = -1; });
 
     document.getElementById('btn-replay').addEventListener('click', (e) => {
       e.stopPropagation();
