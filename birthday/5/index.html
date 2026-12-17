@@ -98,9 +98,12 @@
     <button id="btn-fireworks">放烟花</button>
     <button id="btn-replay">重播</button>
   </div>
-  <div id="hint">点击任意处放烟花 · 按 R 重播</div>
+  <div id="hint">点击任意处开启音乐并放烟花 · 按 R 重播</div>
   <div id="fallback" hidden>当前浏览器不支持 WebGL，请更换 Chrome / Edge 打开</div>
 </div>
+
+<!-- 背景音乐：loop 表示循环播放，一直放到页面关闭或用户手动静音 -->
+<audio id="bgm" src="birthdayMusic.mp3" loop preload="auto"></audio>
 
 <script>
 (function () {
@@ -828,12 +831,13 @@
   let starAlpha = 0;     // 星空透明度
 
   // 整场演出的剧本：数字 3 → 2 → 1 → Happy Birthday → 爆炸 → 蛋糕
+  // 蛋糕阶段 hold 设为 Infinity：蛋糕出现后会一直旋转展示，不会自动回到倒计时，只有点「重播」或按 R 才重新开始
   const STEPS = [
     { shape: 'd3',   morph: 1.15, hold: 0.45, turb: 70,  stagger: 0.35 },
     { shape: 'd2',   morph: 0.85, hold: 0.50, turb: 75,  stagger: 0.40 },
     { shape: 'd1',   morph: 0.85, hold: 0.60, turb: 75,  stagger: 0.40 },
     { shape: 'text', morph: 1.15, hold: 2.30, turb: 95,  stagger: 0.45 },
-    { shape: 'cake', morph: 1.55, hold: 6.80, turb: 130, stagger: 0.30, burst: true }
+    { shape: 'cake', morph: 1.55, hold: Infinity, turb: 130, stagger: 0.30, burst: true }
   ];
 
   let stepIdx = 0;
@@ -1264,6 +1268,19 @@
    * ========================================================= */
   function bindEvents() {
     window.addEventListener('resize', resize);
+
+    // 背景音乐：循环播放 birthdayMusic.mp3，重播时也不打断，一直放到关闭页面
+    const bgm = document.getElementById('bgm');
+    function playBgm() {
+      if (!bgm || !bgm.paused) return;
+      const p = bgm.play();
+      if (p && p.catch) p.catch(() => {});   // 被浏览器拦截时静默忽略，等用户下次操作再试
+    }
+    // 电脑浏览器一般可直接自动播放；手机浏览器要求用户先触摸/点击页面才允许出声
+    playBgm();
+    window.addEventListener('pointerdown', playBgm);
+    window.addEventListener('touchstart', playBgm, { passive: true });
+    window.addEventListener('keydown', playBgm);
 
     // 点击任意位置 -> 在鼠标处炸一朵烟花
     window.addEventListener('pointerdown', (e) => {
