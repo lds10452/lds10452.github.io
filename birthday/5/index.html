@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Happy Birthday · 粒子蛋糕</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #040a24; }
+  body { font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; }
+
+  /* 舞台：深蓝渐变夜空，整体做爆炸震动 */
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 40%, #1d44a8 0%, #14318a 26%, #0c1f66 52%, #071349 76%, #040b2c 100%);
+    will-change: transform;
+    overflow: hidden;
+  }
+  #stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #fx { pointer-events: none; }
+
+  /* 四周暗角，让画面更有电影感 */
+  #vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(2, 4, 20, 0.55) 100%);
+  }
+
+  #ui {
+    position: absolute;
+    right: 22px;
+    top: 20px;
+    display: flex;
+    gap: 10px;
+    z-index: 5;
+  }
+  #ui button {
+    appearance: none;
+    border: 1px solid rgba(160, 190, 255, 0.35);
+    background: rgba(20, 40, 110, 0.35);
+    color: #cfe0ff;
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: all 0.2s ease;
+    user-select: none;
+  }
+  #ui button:hover {
+    background: rgba(60, 100, 220, 0.45);
+    border-color: rgba(190, 215, 255, 0.8);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(110, 160, 255, 0.5);
+  }
+  #hint {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    color: rgba(190, 210, 255, 0.55);
+    font-size: 12px;
+    letter-spacing: 2px;
+    pointer-events: none;
+    user-select: none;
+    white-space: nowrap;
+  }
+  #fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #bcd0ff;
+    font-size: 15px;
+    z-index: 10;
+    text-align: center;
+    padding: 24px;
+  }
+  #fallback[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="vignette"></div>
+  <div id="ui">
+    <button id="btn-fireworks">放烟花</button>
+    <button id="btn-replay">重播</button>
+  </div>
+  <div id="hint">点击任意处放烟花 · 按 R 重播</div>
+  <div id="fallback" hidden>当前浏览器不支持 WebGL，请更换 Chrome / Edge 打开</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+   * 一、基础工具
+   * ========================================================= */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+  // HSL 转 RGB（返回 0~1 的 r,g,b 数组），粒子颜色统一用它来配
+  function hslToRgb(h, s, l) {
+    h = ((h % 1) + 1) % 1;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => {
+      const k = (n + h * 12) % 12;
+      return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    };
+    return [f(0), f(8), f(4)];
+  }
+  // 两个颜色按比例混合
+  function rgbMix(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+  // 整体提亮/压暗
+  function tone(c, k) {
+    return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+  }
+
+  // 判断是否移动端，决定粒子数量
+  const isMobile = Math.min(window.innerWidth, window.innerHeight) < 640 ||
+    /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+
+  const N = isMobile ? 20000 : 52000;         // 主粒子总数
+  const STAR_N = isMobile ? 220 : 420;        // 星空星星数量
+  const BASE_SIZE = isMobile ? 2.5 : 2.2;     // 粒子基础尺寸
+
+  // 彩带/烟花用的彩虹色相
+  const RAINBOW = [0, 20, 42, 95, 140, 175, 200, 230, 275, 315, 335];
+
+  /* =========================================================
+   * 二、画布与全局尺寸
+   * ========================================================= */
+  const stage = document.getElementById('stage');
+  const glCanvas = document.getElementById('gl');
+  const fxCanvas = document.getElementById('fx');
+  const gl = glCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+  const ctx = fxCanvas.getContext('2d');
+
+  function showFallback() {
+    const el = document.getElementById('fallback');
+    if (el) el.hidden = false;
+  }
+  if (!gl) { showFallback(); return; }
+
+  let W = 0, H = 0, DPR = 1, aspect = 1;
+  let camZ = 800, viewH = 662, viewW = 986, S = 1;
+  let U = null; // uniform 位置缓存
+
+  // 根据屏幕比例计算相机距离：竖屏时自动拉远，保证蛋糕完整显示
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    aspect = W / H;
+    camZ = 800 * clamp(1.15 / aspect, 1, 2.2);
+    viewH = 2 * camZ * Math.tan(45 * Math.PI / 360);
+    viewW = viewH * aspect;
+    S = camZ / 800;
+
+    glCanvas.width = Math.round(W * DPR);
+    glCanvas.height = Math.round(H * DPR);
+    fxCanvas.width = Math.round(W * DPR);
+    fxCanvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+
+    if (U) {
+      gl.useProgram(program);
+      gl.uniform1f(U.uAspect, aspect);
+      gl.uniform1f(U.uCamZ, camZ);
+      gl.uniform1f(U.uBaseSize, BASE_SIZE * DPR * S);
+    }
+  }
+
+  // 把世界坐标投影成屏幕 CSS 像素坐标（用于 2D 彩带/烟花和粒子对齐）
+  function projectWorld(x, y) {
+    const ppu = H / viewH;                 // 每世界单位对应多少屏幕像素
+    return { x: W / 2 + x * ppu, y: H / 2 - y * ppu, ppu };
+  }
+  // 蛋糕在屏幕上的中心和半径
+  function cakeProjection() {
+    const p = projectWorld(0, 60);
+    return { cx: p.x, cy: p.y, R: 146 * p.ppu };
+  }
+
+  /* =========================================================
+   * 三、WebGL 着色器
+   * ========================================================= */
+  const VERT = `
+    precision highp float;
+
+    attribute vec3 aFrom;      // 变形起点
+    attribute vec3 aTo;        // 变形终点
+    attribute vec3 aFromCol;   // 起点颜色
+    attribute vec3 aToCol;     // 终点颜色
+    attribute vec4 aSeed;      // 每颗粒子的随机数：变速/扰动/闪烁相位
+    attribute vec4 aMisc;      // x=尺寸 y=是否火苗 z=闪烁速度 w=保留
+
+    uniform float uTime;
+    uniform float uProgress;   // 变形进度 0~1
+    uniform float uStagger;    // 粒子先后延迟，让变形像波浪一样铺开
+    uniform float uTurb;       // 过渡中途的旋涡扰动强度
+    uniform float uBurst;      // 爆炸推力（1 衰减到 0）
+    uniform float uRot;        // 蛋糕自转角度
+    uniform float uRotW;       // 自转权重（只有蛋糕阶段才旋转）
+    uniform float uAlpha;      // 整体透明度（星空淡入淡出用）
+    uniform float uAspect;
+    uniform float uCamZ;
+    uniform float uBaseSize;
+
+    varying vec3 vColor;
+    varying float vAlpha;
+
+    void main() {
+      // 每颗粒子延迟不同，形成波浪式的聚散节奏
+      float delay = aSeed.x * uStagger;
+      float tt = clamp((uProgress - delay) / max(0.0001, 1.0 - uStagger), 0.0, 1.0);
+      float e = tt * tt * (3.0 - 2.0 * tt);   // smoothstep 缓动
+
+      vec3 p = mix(aFrom, aTo, e);
+      vec3 c = mix(aFromCol, aToCol, e);
+
+      // 变形中途加一层正弦旋涡，让粒子像被风吹着打卷
+      float bell = sin(3.14159265 * e);
+      vec3 swirl = vec3(
+        sin(p.y * 0.020 + uTime * 1.5 + aSeed.y * 6.2831),
+        sin(p.z * 0.024 + uTime * 1.1 + aSeed.z * 6.2831),
+        sin(p.x * 0.021 + uTime * 1.3 + aSeed.x * 6.2831)
+      );
+      p += swirl * (bell * uTurb) * (0.45 + aSeed.y);
+
+      // 爆炸：粒子从文字处向四周炸开，再被吸向蛋糕
+      if (uBurst > 0.001) {
+        vec3 dir = normalize(aFrom + (aSeed.xyz - 0.5) * 140.0 + vec3(0.001, 0.002, 0.003));
+        p += dir * uBurst * (110.0 + 300.0 * aSeed.z);
+        p.y -= uBurst * uBurst * 45.0;
+      }
+
+      // 蛋糕绕 Y 轴旋转
+      float ang = uRot * uRotW;
+      float ca = cos(ang);
+      float sa = sin(ang);
+      p.xz = vec2(ca * p.x - sa * p.z, sa * p.x + ca * p.z);
+
+      // 烛火火苗：让火苗粒子原地跳动
+      float isFlame = step(0.5, aMisc.y);
+      float f = uTime * 9.0 + aSeed.w * 6.2831;
+      p.x += sin(f) * 4.0 * isFlame;
+      p.z += cos(f * 0.8) * 3.0 * isFlame;
+      p.y += sin(f * 1.3 + p.x * 0.2) * 5.0 * isFlame;
+      c *= 1.0 + 0.55 * isFlame;
+
+      // 透视投影：相机在 (0,0,uCamZ) 处看向原点
+      float fl = 1.0 / tan(radians(45.0) * 0.5);
+      float dist = uCamZ - p.z;
+      gl_Position = vec4(p.x * fl / uAspect, p.y * fl, 0.0, dist);
+      float size = uBaseSize * aMisc.x * (fl * 800.0 / max(dist, 40.0));
+      gl_PointSize = clamp(size, 1.0, 96.0);
+
+      // 每颗粒子独立闪烁
+      float tw = 0.72 + 0.28 * sin(uTime * (1.2 + aMisc.z * 4.5) + aSeed.w * 6.2831);
+      vColor = c;
+      vAlpha = uAlpha * tw;
+    }
+  `;
+
+  const FRAG = `
+    precision mediump float;
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main() {
+      // 把方形点绘制成柔和的圆形光点
+      vec2 d = gl_PointCoord - vec2(0.5);
+      float r = length(d);
+      if (r > 0.5) discard;
+      float a = smoothstep(0.5, 0.0, r);
+      a = a * a * (0.7 + 0.3 * a);
+      float al = a * vAlpha;
+      gl_FragColor = vec4(vColor * al * 0.84, al);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error('Shader compile error:', gl.getShaderInfoLog(s));
+      showFallback();
+      return null;
+    }
+    return s;
+  }
+
+  let program = null;
+  const ATTR_NAMES = ['aFrom', 'aTo', 'aFromCol', 'aToCol', 'aSeed', 'aMisc'];
+  const UNIFORM_NAMES = [
+    'uTime', 'uProgress', 'uStagger', 'uTurb', 'uBurst', 'uRot', 'uRotW',
+    'uAlpha', 'uAspect', 'uCamZ', 'uBaseSize'
+  ];
+
+  function initGL() {
+    const vs = compileShader(gl.VERTEX_SHADER, VERT);
+    const fs = compileShader(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return false;
+
+    program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    // 先固定属性位置，后面绑定缓冲时就可以用固定编号
+    ATTR_NAMES.forEach((name, i) => gl.bindAttribLocation(program, i, name));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(program));
+      showFallback();
+      return false;
+    }
+
+    gl.useProgram(program);
+    U = {};
+    UNIFORM_NAMES.forEach((name) => { U[name] = gl.getUniformLocation(program, name); });
+
+    for (let i = 0; i < ATTR_NAMES.length; i++) gl.enableVertexAttribArray(i);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);   // 叠加混合：粒子越叠越亮，像发光
+    gl.clearColor(0, 0, 0, 0);
+    return true;
+  }
+
+  /* =========================================================
+   * 四、形状生成器
+   *    每个形状都包含：pos(xyz) / col(rgb) / size / flame
+   * ========================================================= */
+  const FONT_STACK = '"Arial Rounded MT Bold", "Arial Black", "Segoe UI", "Microsoft YaHei", Arial, sans-serif';
+
+  function makeEmptyShape() {
+    return {
+      pos: new Float32Array(N * 3),
+      col: new Float32Array(N * 3),
+      size: new Float32Array(N),
+      flame: new Float32Array(N)
+    };
+  }
+
+  // 把一段文字画到离屏 canvas 上，再按网格扫描出不透明的像素点
+  function sampleGlyph(text, fontSize, step) {
+    const font = '900 ' + fontSize + 'px ' + FONT_STACK;
+
+    const measure = document.createElement('canvas').getContext('2d');
+    measure.font = font;
+    const tw = Math.ceil(measure.measureText(text).width);
+    const pad = Math.ceil(fontSize * 0.35);
+    const cw = tw + pad * 2;
+    const ch = Math.ceil(fontSize * 1.45);
+
+    const cv = document.createElement('canvas');
+    cv.width = cw;
+    cv.height = ch;
+    const c = cv.getContext('2d', { willReadFrequently: true });
+    c.font = font;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#fff';
+    c.strokeStyle = '#fff';
+    c.lineWidth = fontSize * 0.04;   // 加一点描边，笔画更饱满
+    c.fillText(text, cw / 2, ch / 2);
+    c.strokeText(text, cw / 2, ch / 2);
+
+    const img = c.getImageData(0, 0, cw, ch).data;
+    const pts = [];
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (let y = 0; y < ch; y += step) {
+      for (let x = 0; x < cw; x += step) {
+        if (img[(y * cw + x) * 4 + 3] > 120) {
+          pts.push(x, y);
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return { pts, minX, maxX, minY, maxY, w: maxX - minX, h: maxY - minY };
+  }
+
+  // 用字形采样点铺满 N 颗粒子，自动缩放并居中
+  function buildGlyphShape(opts) {
+    const sh = makeEmptyShape();
+    const g = sampleGlyph(opts.text, opts.fontSize, opts.step);
+    const nPts = g.pts.length / 2;
+    const scale = opts.targetW ? opts.targetW / g.w : opts.targetH / g.h;
+    const span = opts.targetW || g.w * scale;
+    const cx = (g.minX + g.maxX) / 2;
+    const cy = (g.minY + g.maxY) / 2;
+    const offX = opts.offX || 0;
+    const offY = opts.offY || 0;
+
+    for (let i = 0; i < N; i++) {
+      const k = i % nPts;
+      const px = g.pts[k * 2] + (Math.random() - 0.5) * opts.jitter;
+      const py = g.pts[k * 2 + 1] + (Math.random() - 0.5) * opts.jitter;
+      const x = (px - cx) * scale + offX + (Math.random() - 0.5) * 1.6;
+      const y = -(py - cy) * scale + offY + (Math.random() - 0.5) * 1.6;
+      // 随机景深，让字形有厚度
+      const z = (Math.random() - 0.5) * opts.depth * (0.35 + 0.65 * Math.random());
+
+      const i3 = i * 3;
+      sh.pos[i3] = x; sh.pos[i3 + 1] = y; sh.pos[i3 + 2] = z;
+
+      const rnd = Math.random();
+      const u = clamp((x - offX) / span + 0.5, 0, 1);  // 0 左 → 1 右，用来做渐变色
+      const c = opts.colorFn(x, y, rnd, u);
+      sh.col[i3] = c[0]; sh.col[i3 + 1] = c[1]; sh.col[i3 + 2] = c[2];
+      sh.size[i] = rand(opts.sizeMin, opts.sizeMax);
+    }
+    return sh;
+  }
+
+  // 生成五层粒子蛋糕（含 "18" 蜡烛、火苗、托盘星尘、四周光尘）
+  function buildCakeShape() {
+    const sh = makeEmptyShape();
+    let idx = 0;
+    const WHITE = [1, 1, 1];
+
+    function put(x, y, z, c, size, flame) {
+      if (idx >= N) return;
+      const i3 = idx * 3;
+      sh.pos[i3] = x; sh.pos[i3 + 1] = y; sh.pos[i3 + 2] = z;
+      sh.col[i3] = c[0]; sh.col[i3 + 1] = c[1]; sh.col[i3 + 2] = c[2];
+      sh.size[idx] = size;
+      sh.flame[idx] = flame || 0;
+      idx++;
+    }
+
+    const cakeBottom = -155;
+    const tierH = 60;
+    // 自下而上的五层配色：粉紫 / 奶油黄 / 薄荷绿 / 天蓝 / 粉红
+    const tiers = [
+      { r: 146, c: [0.88, 0.56, 0.92] },
+      { r: 125, c: [0.95, 0.84, 0.55] },
+      { r: 104, c: [0.55, 0.92, 0.70] },
+      { r: 83,  c: [0.52, 0.78, 1.00] },
+      { r: 62,  c: [1.00, 0.52, 0.78] }
+    ];
+    const cakeTop = cakeBottom + tiers.length * tierH;
+
+    const nBase = Math.floor(N * 0.085);
+    const nAmbient = Math.floor(N * 0.04);
+    const nTopper = Math.floor(N * 0.15);
+    const nFlame = Math.floor(N * 0.045);
+    const nTiers = N - nBase - nAmbient - nTopper - nFlame;
+    const sumR = tiers.reduce((a, t) => a + t.r, 0);
+
+    // ---- 1) 五层蛋糕主体 ----
+    let tierBudget = nTiers;
+    tiers.forEach((tier, ti) => {
+      const isLast = ti === tiers.length - 1;
+      const cnt = isLast ? tierBudget : Math.floor(nTiers * tier.r / sumR);
+      tierBudget -= cnt;
+
+      const R = tier.r;
+      const baseY = cakeBottom + ti * tierH;
+      const nextR = isLast ? 0 : tiers[ti + 1].r;
+      const beadCount = Math.max(10, Math.round((2 * Math.PI * R) / 30)); // 一圈裱花圆点的个数
+
+      for (let n = 0; n < cnt; n++) {
+        const p = Math.random();
+        let theta, y, rad, c, size;
+
+        if (p < 0.60) {
+          // ① 侧面主体：粒子最多，构成圆柱外壁
+          theta = Math.random() * Math.PI * 2;
+          const yn = Math.random();
+          y = baseY + yn * tierH;
+          rad = R * (0.955 + 0.06 * Math.sin(yn * Math.PI)) + (Math.random() - 0.5) * 2.4;
+          c = tone(tier.c, 0.55 + Math.random() * 0.42);
+          if (Math.random() < 0.08) c = rgbMix(c, WHITE, 0.4);
+          size = 0.65 + Math.random() * 0.5;
+        } else if (p < 0.74) {
+          // ② 顶面圆环：上一层压住后露出来的那一圈台面
+          theta = Math.random() * Math.PI * 2;
+          const inner = isLast ? 0 : nextR + 3;
+          rad = inner + Math.sqrt(Math.random()) * (R - inner);
+          y = baseY + tierH + (Math.random() - 0.5) * 2;
+          c = tone(rgbMix(tier.c, WHITE, 0.2), 0.55 + Math.random() * 0.4);
+          size = 0.6 + Math.random() * 0.5;
+        } else if (p < 0.90) {
+          // ③ 奶油裱花圆点：侧面上下两圈小圆点，像裱花挤出来的珍珠
+          const row = Math.random() < 0.5 ? 0 : 1;
+          const rowY = baseY + tierH * (row ? 0.70 : 0.32);
+          const bi = Math.floor(Math.random() * beadCount);
+          const bTheta = (bi / beadCount) * Math.PI * 2 + row * 0.16;
+          const a = Math.random() * Math.PI * 2;
+          const rr = Math.sqrt(Math.random()) * 5.2;
+          const tangent = Math.cos(a) * rr;
+          const dy = Math.sin(a) * rr;
+          theta = bTheta + tangent / R;
+          y = rowY + dy;
+          rad = R + 2.2;
+          c = tone(rgbMix(tier.c, WHITE, 0.5), 0.62 + Math.random() * 0.35);
+          size = 0.55 + Math.random() * 0.45;
+        } else {
+          // ④ 上下亮边：让每层的轮廓更清晰
+          theta = Math.random() * Math.PI * 2;
+          const top = Math.random() < 0.5;
+          y = baseY + (top ? tierH - 1.5 : 1.5) + (Math.random() - 0.5) * 2.5;
+          rad = R + 1.8;
+          c = tone(rgbMix(tier.c, WHITE, 0.25), 0.7 + Math.random() * 0.35);
+          size = 0.65 + Math.random() * 0.5;
+        }
+
+        put(Math.cos(theta) * rad, y, Math.sin(theta) * rad, c, size, 0);
+      }
+    });
+
+    // ---- 2) 托盘星尘 + 四周漂浮光尘 ----
+    for (let n = 0; n < nBase; n++) {
+      const theta = Math.random() * Math.PI * 2;
+      if (Math.random() < 0.72) {
+        const rr = 150 + Math.pow(Math.random(), 0.65) * 105;
+        const y = cakeBottom - 8 + (Math.random() - 0.5) * 10 + (rr - 150) * 0.04;
+        const c = hslToRgb(0.84 + Math.random() * 0.14, 0.3 + Math.random() * 0.3, 0.62 + Math.random() * 0.2);
+        put(Math.cos(theta) * rr, y, Math.sin(theta) * rr, c, 0.5 + Math.random() * 0.8, 0);
+      } else {
+        const rr = 150 + Math.random() * 130;
+        const y = cakeBottom + Math.random() * 390;
+        const c = hslToRgb(0.8 + Math.random() * 0.2, 0.25 + Math.random() * 0.35, 0.6 + Math.random() * 0.22);
+        put(Math.cos(theta) * rr, y, Math.sin(theta) * rr, c, 0.45 + Math.random() * 0.7, 0);
+      }
+    }
+
+    // ---- 3) 环绕蛋糕的稀疏魔幻光尘 ----
+    for (let n = 0; n < nAmbient; n++) {
+      const x = (Math.random() - 0.5) * 900;
+      const y = (Math.random() - 0.5) * 620;
+      const z = (Math.random() - 0.5) * 420 - 60;
+      const c = hslToRgb(0.55 + Math.random() * 0.35, 0.15 + Math.random() * 0.3, 0.6 + Math.random() * 0.25);
+      put(x, y, z, c, 0.4 + Math.random() * 0.55, 0);
+    }
+
+    // ---- 4) 蛋糕顶部的 "18" 数字蜡烛 ----
+    const topperH = 84;
+    const topperCenterY = cakeTop + 42;
+    {
+      const g = sampleGlyph('18', 150, 3);
+      const nPts = g.pts.length / 2;
+      const sc = topperH / g.h;
+      const gcx = (g.minX + g.maxX) / 2;
+      const gcy = (g.minY + g.maxY) / 2;
+      for (let n = 0; n < nTopper; n++) {
+        const k = n % nPts;
+        const jx = (Math.random() - 0.5) * 3.5;
+        const jy = (Math.random() - 0.5) * 3.5;
+        const x = (g.pts[k * 2] + jx - gcx) * sc + (Math.random() - 0.5) * 1.2;
+        const y = topperCenterY - (g.pts[k * 2 + 1] + jy - gcy) * sc + (Math.random() - 0.5) * 1.2;
+        const z = (Math.random() - 0.5) * 16;
+        const r = Math.random();
+        let c;
+        if (r > 0.94) c = hslToRgb(0.92, 0.6, 0.86);
+        else c = hslToRgb(0.90 + r * 0.05, 0.95, 0.5 + r * 0.18);
+        put(x, y, z, c, 0.65 + Math.random() * 0.5, 0);
+      }
+    }
+
+    // ---- 5) 烛火火苗 + 上升的小火星 ----
+    {
+      const flameY0 = topperCenterY + topperH / 2 + 4;
+      for (let n = 0; n < nFlame; n++) {
+        if (Math.random() < 0.82) {
+          const t = Math.pow(Math.random(), 0.9);     // 0 火苗底部 → 1 尖端
+          const w = 11 * Math.sin(Math.PI * (0.14 + 0.86 * t));
+          const x = (Math.random() * 2 - 1) * w;
+          const z = (Math.random() * 2 - 1) * w * 0.7;
+          const y = flameY0 + t * 40 + (Math.random() - 0.5) * 1.5;
+          const edge = Math.min(1, Math.abs(x) / Math.max(w, 0.01));
+          const mixv = clamp(edge * 0.85 + t * 0.35, 0, 1);
+          const core = [1.0, 0.94, 0.60];   // 焰心亮黄白
+          const edgeC = [1.0, 0.42, 0.06];  // 外缘橙红
+          put(x, y, z, rgbMix(core, edgeC, mixv), 0.9 + Math.random() * 0.7, 1);
+        } else {
+          const x = (Math.random() - 0.5) * 26;
+          const z = (Math.random() - 0.5) * 18;
+          const y = flameY0 + 34 + Math.random() * 56;
+          const c = hslToRgb(0.03 + Math.random() * 0.06, 1.0, 0.55 + Math.random() * 0.15);
+          put(x, y, z, c, 0.6 + Math.random() * 0.6, 1);
+        }
+      }
+    }
+
+    return sh;
+  }
+
+  /* =========================================================
+   * 五、构建所有形状
+   * ========================================================= */
+  const shapes = {};
+  let cloudPos, cloudCol;      // 开场前粒子所在的随机星云
+  let twinkle;                 // 每颗粒子固定的闪烁速度
+
+  function buildShapes() {
+    // 屏幕适配后的图形尺寸
+    const digitH = Math.min(350 * S, viewH * 0.52);
+    const textW = Math.min(620 * S, viewW * 0.8);
+
+    // 橙色渐变倒计时数字 3
+    const orange = (x, y, r) => {
+      if (r > 0.96) return hslToRgb(0.08, 0.9, 0.8);
+      return hslToRgb(0.02 + r * 0.065, 1.0, 0.45 + r * 0.16);
+    };
+    // 绿色渐变的数字 1
+    const green = (x, y, r) => {
+      if (r > 0.96) return hslToRgb(0.38, 0.7, 0.8);
+      return hslToRgb(0.36 + r * 0.08, 0.95, 0.42 + r * 0.18);
+    };
+    // 粉 → 紫罗兰 的横向渐变文字
+    const pinkViolet = (x, y, r, u) => {
+      if (r > 0.96) return hslToRgb(0.86 - u * 0.14, 0.7, 0.82);
+      return hslToRgb(0.93 - u * 0.2, 0.92, 0.52 + r * 0.16);
+    };
+
+    const digitOpts = { fontSize: 280, step: 4, jitter: 5, depth: 42, targetH: digitH, offY: viewH * 0.02, sizeMin: 0.65, sizeMax: 1.35 };
+    shapes.d3 = buildGlyphShape(Object.assign({}, digitOpts, { text: '3', colorFn: orange }));
+    shapes.d2 = buildGlyphShape(Object.assign({}, digitOpts, { text: '2', colorFn: orange }));
+    shapes.d1 = buildGlyphShape(Object.assign({}, digitOpts, { text: '1', colorFn: green }));
+    shapes.text = buildGlyphShape({
+      text: 'Happy Birthday',
+      fontSize: 150,
+      step: 3,
+      jitter: 4,
+      depth: 28,
+      targetW: textW,
+      offY: viewH * 0.02,
+      sizeMin: 0.65,
+      sizeMax: 1.4,
+      colorFn: pinkViolet
+    });
+    shapes.cake = buildCakeShape();
+
+    // 开场星云：粒子从这团随机分布的微光里汇聚成数字
+    cloudPos = new Float32Array(N * 3);
+    cloudCol = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const i3 = i * 3;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const rr = rand(240, 620);
+      cloudPos[i3] = Math.sin(phi) * Math.cos(theta) * rr;
+      cloudPos[i3 + 1] = Math.cos(phi) * rr * 0.7;
+      cloudPos[i3 + 2] = Math.sin(phi) * Math.sin(theta) * rr * 0.5;
+      const c = hslToRgb(0.56 + Math.random() * 0.1, 0.55, 0.42 + Math.random() * 0.25);
+      cloudCol[i3] = c[0]; cloudCol[i3 + 1] = c[1]; cloudCol[i3 + 2] = c[2];
+    }
+
+    // 每颗粒子固定的闪烁速度
+    twinkle = new Float32Array(N);
+    for (let i = 0; i < N; i++) twinkle[i] = Math.random();
+  }
+
+  /* =========================================================
+   * 六、缓冲区（WebGL 数据上传）
+   * ========================================================= */
+  const buf = {};
+  const seedData = new Float32Array(N * 4);
+  const starPos = new Float32Array(STAR_N * 3);
+  const starCol = new Float32Array(STAR_N * 3);
+  const starSeed = new Float32Array(STAR_N * 4);
+  const starMisc = new Float32Array(STAR_N * 4);
+
+  function createBuffer() {
+    return gl.createBuffer();
+  }
+
+  function uploadVec3(target, arr) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, target);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.DYNAMIC_DRAW);
+  }
+
+  function initBuffers() {
+    ['from', 'to', 'fromCol', 'toCol', 'seed', 'misc', 'starPos', 'starCol', 'starSeed', 'starMisc']
+      .forEach((k) => { buf[k] = createBuffer(); });
+
+    // 每颗粒子的随机种子终身不变，保证扰动/爆炸/闪烁都有个体差异
+    for (let i = 0; i < N; i++) {
+      seedData[i * 4] = Math.random();
+      seedData[i * 4 + 1] = Math.random();
+      seedData[i * 4 + 2] = Math.random();
+      seedData[i * 4 + 3] = Math.random();
+    }
+    uploadVec3(buf.seed, seedData);
+
+    // 星空：随机分布在大范围空间里的闪烁星点
+    for (let i = 0; i < STAR_N; i++) {
+      const i3 = i * 3;
+      starPos[i3] = rand(-viewW * 0.8, viewW * 0.8);
+      starPos[i3 + 1] = rand(-viewH * 0.65, viewH * 0.65);
+      starPos[i3 + 2] = rand(-380, 120);
+      const r = Math.random();
+      let c;
+      if (r < 0.2) c = hslToRgb(0.88 + Math.random() * 0.08, 0.35, 0.82);   // 少量暖粉星
+      else c = hslToRgb(0.55 + Math.random() * 0.13, 0.12 + Math.random() * 0.3, 0.75 + Math.random() * 0.2);
+      starCol[i3] = c[0]; starCol[i3 + 1] = c[1]; starCol[i3 + 2] = c[2];
+      starSeed[i * 4] = Math.random();
+      starSeed[i * 4 + 1] = Math.random();
+      starSeed[i * 4 + 2] = Math.random();
+      starSeed[i * 4 + 3] = Math.random();
+      starMisc[i * 4] = 0.45 + Math.pow(Math.random(), 2) * 1.1;   // 尺寸：大部分很小，少数亮星较大
+      starMisc[i * 4 + 1] = 0;
+      starMisc[i * 4 + 2] = Math.random();
+      starMisc[i * 4 + 3] = 0;
+    }
+    const starPosUpload = new Float32Array(starPos);
+    uploadVec3(buf.starPos, starPosUpload);
+    uploadVec3(buf.starCol, starCol);
+    uploadVec3(buf.starSeed, starSeed);
+    uploadVec3(buf.starMisc, starMisc);
+  }
+
+  // 蛋糕离开舞台时：把当前旋转角度烘焙进粒子坐标，避免切回数字时位置跳变
+  function rotatedCakeSnapshot() {
+    const src = shapes.cake;
+    const p = new Float32Array(N * 3);
+    const ca = Math.cos(rot), sa = Math.sin(rot);
+    for (let i = 0; i < N * 3; i += 3) {
+      const x = src.pos[i], z = src.pos[i + 2];
+      p[i] = ca * x - sa * z;
+      p[i + 1] = src.pos[i + 1];
+      p[i + 2] = sa * x + ca * z;
+    }
+    return { pos: p, col: src.col };
+  }
+
+  let currentShape = null;
+
+  // 切换到某个形状：把“上一个形状”作为起点，“新形状”作为终点上传给 GPU
+  function morphTo(name) {
+    let fromPos, fromCol;
+    if (currentShape === null) {
+      fromPos = cloudPos;
+      fromCol = cloudCol;
+    } else if (currentShape === 'cake') {
+      const snap = rotatedCakeSnapshot();
+      fromPos = snap.pos;
+      fromCol = snap.col;
+      rot = 0;
+      rotW = 0;
+    } else {
+      fromPos = shapes[currentShape].pos;
+      fromCol = shapes[currentShape].col;
+    }
+    const to = shapes[name];
+
+    uploadVec3(buf.from, fromPos);
+    uploadVec3(buf.to, to.pos);
+    uploadVec3(buf.fromCol, fromCol);
+    uploadVec3(buf.toCol, to.col);
+
+    const misc = new Float32Array(N * 4);
+    for (let i = 0; i < N; i++) {
+      misc[i * 4] = to.size[i];
+      misc[i * 4 + 1] = to.flame[i];
+      misc[i * 4 + 2] = twinkle[i];
+      misc[i * 4 + 3] = 0;
+    }
+    uploadVec3(buf.misc, misc);
+    currentShape = name;
+  }
+
+  // 绑定主粒子数据
+  function bindMain() {
+    const map = [
+      [buf.from, 3],
+      [buf.to, 3],
+      [buf.fromCol, 3],
+      [buf.toCol, 3],
+      [buf.seed, 4],
+      [buf.misc, 4]
+    ];
+    for (let i = 0; i < map.length; i++) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, map[i][0]);
+      gl.vertexAttribPointer(i, map[i][1], gl.FLOAT, false, 0, 0);
+    }
+  }
+
+  // 绑定星空数据
+  function bindStars() {
+    const map = [
+      [buf.starPos, 3],
+      [buf.starPos, 3],
+      [buf.starCol, 3],
+      [buf.starCol, 3],
+      [buf.starSeed, 4],
+      [buf.starMisc, 4]
+    ];
+    for (let i = 0; i < map.length; i++) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, map[i][0]);
+      gl.vertexAttribPointer(i, map[i][1], gl.FLOAT, false, 0, 0);
+    }
+  }
+
+  /* =========================================================
+   * 七、时间轴状态机
+   * ========================================================= */
+  let time = 0;
+  let progress = 1;      // 当前变形进度
+  let stagger = 0;
+  let turb = 0;
+  let burst = 0;
+  let rot = 0;           // 蛋糕自转角度
+  let rotW = 0;          // 自转权重
+  let starAlpha = 0;     // 星空透明度
+
+  // 整场演出的剧本：数字 3 → 2 → 1 → Happy Birthday → 爆炸 → 蛋糕
+  const STEPS = [
+    { shape: 'd3',   morph: 1.15, hold: 0.45, turb: 70,  stagger: 0.35 },
+    { shape: 'd2',   morph: 0.85, hold: 0.50, turb: 75,  stagger: 0.40 },
+    { shape: 'd1',   morph: 0.85, hold: 0.60, turb: 75,  stagger: 0.40 },
+    { shape: 'text', morph: 1.15, hold: 2.30, turb: 95,  stagger: 0.45 },
+    { shape: 'cake', morph: 1.55, hold: 6.80, turb: 130, stagger: 0.30, burst: true }
+  ];
+
+  let stepIdx = 0;
+  let stepTimer = 0;
+  let morphDur = 1;
+
+  function startStep(idx) {
+    stepIdx = idx;
+    stepTimer = 0;
+    const st = STEPS[idx];
+    morphDur = st.morph;
+    progress = 0;
+    stagger = st.stagger;
+    turb = st.turb;
+
+    if (st.shape === 'cake') {
+      rot = -0.55;   // 给蛋糕一个更立体的起始角度
+      rotW = 0;
+    }
+    morphTo(st.shape);
+    if (st.shape !== 'cake') rotW = 0;
+
+    if (idx === 0) fx.clear();   // 重播时清掉上一轮的彩带和烟花
+
+    if (st.burst) {
+      burst = 1;
+      const pj = cakeProjection();
+      fx.onExplosion(pj.cx, pj.cy, pj.R);
+    }
+  }
+
+  function updateTimeline(dt) {
+    stepTimer += dt;
+    const st = STEPS[stepIdx];
+    progress = clamp(stepTimer / morphDur, 0, 1);
+    if (burst > 0) burst = Math.max(0, burst - dt * 2.1);
+
+    if (st.shape === 'cake') {
+      // 蛋糕成形时自转权重从 0 平滑升到 1，随后匀速旋转
+      const k = clamp(stepTimer / (morphDur * 0.9), 0, 1);
+      rotW = k * k * (3 - 2 * k);
+      rot += dt * 0.24 * rotW;
+    }
+
+    // 星空只在蛋糕阶段出现
+    const target = st.shape === 'cake' ? 1 : 0;
+    const rate = target > starAlpha ? 1.6 : 3.5;
+    starAlpha += (target - starAlpha) * Math.min(1, dt * rate);
+    if (starAlpha < 0.005 && target === 0) starAlpha = 0;
+
+    if (stepTimer >= morphDur + st.hold) {
+      startStep((stepIdx + 1) % STEPS.length);
+    }
+  }
+
+  /* =========================================================
+   * 八、2D 叠加层：彩带 / 彩纸 / 烟花 / 冲击波 / 闪白
+   * ========================================================= */
+  class Streamer {
+    constructor(cx, cy, R) {
+      this.cx = cx;
+      this.cy = cy;
+      this.hue = pick(RAINBOW);
+      this.hue2 = this.hue + rand(-14, 14);
+      this.ang = rand(0, Math.PI * 2);
+      this.dir = Math.random() < 0.5 ? 1 : -1;
+      this.angVel = this.dir * rand(0.9, 2.0);
+      this.orbitR = R * rand(0.85, 1.65);
+      this.yr = rand(0.32, 0.66);          // 椭圆压扁比例，像绕着蛋糕打转
+      this.wob = rand(0, 6.28);
+      this.arc = rand(0.5, 1.0);           // 飘带长度对应的弧度（短一点更像彩带）
+      this.curl = rand(16, 34);            // 尾端卷曲半径
+      this.width = rand(8, 14) * clamp(W / 1100, 0.55, 1.1);
+      this.life = rand(2.2, 4.0);
+      this.age = rand(-0.28, 0);
+      this.expand = rand(10, 40);
+      this.rise = rand(-16, 12);
+      this.samples = 16;
+    }
+    update(dt) {
+      this.age += dt;
+      if (this.age < 0) return;
+      this.ang += this.angVel * dt * (1 - 0.35 * this.age / this.life);
+      this.orbitR += this.expand * dt;
+      this.cy += this.rise * dt;
+    }
+    get dead() { return this.age > this.life; }
+    draw(c) {
+      if (this.age < 0) return;
+      const fadeIn = clamp(this.age / 0.18, 0, 1);
+      const fadeOut = clamp((this.life - this.age) / 1.1, 0, 1);
+      const fade = fadeIn * fadeOut;
+      if (fade <= 0.01) return;
+
+      const K = this.samples;
+      const pts = [];
+      for (let k = 0; k < K; k++) {
+        const u = k / (K - 1);   // 0 头部 → 1 尾部
+        const a = this.ang - this.dir * u * this.arc;
+        const rr = this.orbitR * (1 + 0.1 * Math.sin(u * 5 + this.wob + this.age * 2.2));
+        let x = this.cx + Math.cos(a) * rr;
+        let y = this.cy + Math.sin(a) * rr * this.yr + Math.sin(a * 2 + this.wob + this.age * 2.6) * this.orbitR * 0.14;
+        x += Math.cos(u * 6.5 + this.wob) * this.curl * u;
+        y += Math.sin(u * 6.5 + this.wob) * this.curl * u;
+        pts.push(x, y);
+      }
+
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.globalCompositeOperation = 'lighter';
+
+      // 第一层：宽而淡的外发光
+      c.beginPath();
+      c.moveTo(pts[0], pts[1]);
+      for (let k = 1; k < K; k++) c.lineTo(pts[k * 2], pts[k * 2 + 1]);
+      c.strokeStyle = 'hsla(' + this.hue + ', 100%, 55%, ' + (0.14 * fade) + ')';
+      c.lineWidth = this.width * 2.3;
+      c.stroke();
+
+      // 第二层：逐段变细的彩色飘带 + 亮芯
+      for (let k = 0; k < K - 1; k++) {
+        const t = k / (K - 1);
+        const w = Math.max(1, this.width * (1 - t * 0.78));
+        const a = fade * (1 - t * 0.35);
+        const x0 = pts[k * 2], y0 = pts[k * 2 + 1];
+        const x1 = pts[k * 2 + 2], y1 = pts[k * 2 + 3];
+        c.beginPath();
+        c.moveTo(x0, y0);
+        c.lineTo(x1, y1);
+        c.strokeStyle = 'hsla(' + (this.hue + (this.hue2 - this.hue) * t) + ', 100%, ' + (56 + t * 14) + '%, ' + (0.62 * a) + ')';
+        c.lineWidth = w;
+        c.stroke();
+        c.strokeStyle = 'hsla(' + (this.hue + 18) + ', 100%, 82%, ' + (0.5 * a) + ')';
+        c.lineWidth = Math.max(0.8, w * 0.34);
+        c.stroke();
+      }
+    }
+  }
+
+  class Firework {
+    constructor(x, y, power) {
+      this.hue = pick(RAINBOW);
+      const spread = rand(10, 40);
+      this.sparks = [];
+      const count = Math.floor((isMobile ? 55 : 85) * (0.75 + power * 0.4));
+      const baseSpeed = rand(150, 270) * power * (Math.min(W, H) / 800 + 0.35);
+
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = baseSpeed * (0.15 + Math.pow(Math.random(), 0.55) * 0.85);
+        const life = rand(0.7, 1.5);
+        this.sparks.push({
+          x: x, y: y,
+          vx: Math.cos(a) * sp + rand(-18, 18),
+          vy: Math.sin(a) * sp + rand(-18, 18),
+          life: life, maxLife: life,
+          size: rand(1.2, 2.8) * (power * 0.4 + 0.7),
+          hue: this.hue + rand(-spread, spread),
+          white: Math.random() < 0.16
+        });
+      }
+    }
+    update(dt) {
+      const drag = Math.exp(-dt * 1.7);
+      for (const s of this.sparks) {
+        if (s.life <= 0) continue;
+        s.vx *= drag;
+        s.vy *= drag;
+        s.vy += 105 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+      }
+    }
+    get dead() { return this.sparks.every((s) => s.life <= 0); }
+    draw(c) {
+      c.globalCompositeOperation = 'lighter';
+      c.lineCap = 'round';
+      for (const s of this.sparks) {
+        if (s.life <= 0) continue;
+        const a = clamp(s.life / s.maxLife, 0, 1);
+        const alpha = Math.pow(a, 1.4);
+        c.strokeStyle = s.white
+          ? 'rgba(255,250,235,' + alpha + ')'
+          : 'hsla(' + s.hue + ', 100%, ' + (60 + (1 - a) * 20) + '%, ' + alpha + ')';
+        c.lineWidth = Math.max(0.6, s.size * (0.4 + 0.6 * a));
+        c.beginPath();
+        c.moveTo(s.x - s.vx * 0.035, s.y - s.vy * 0.035);
+        c.lineTo(s.x, s.y);
+        c.stroke();
+      }
+    }
+  }
+
+  const fx = {
+    streamers: [],
+    fireworks: [],
+    confetti: [],
+    rings: [],
+    flash: 0,
+    shake: 0,
+    fwTimer: 0,
+    streamTimer: 0,
+
+    clear() {
+      this.streamers.length = 0;
+      this.fireworks.length = 0;
+      this.confetti.length = 0;
+      this.rings.length = 0;
+      this.flash = 0;
+      this.shake = 0;
+    },
+
+    spawnFirework(x, y, power) {
+      x = clamp(x, 30, W - 30);
+      y = clamp(y, 30, H - 30);
+      this.fireworks.push(new Firework(x, y, power));
+      this.rings.push({ x: x, y: y, r: 4, maxR: 110 * power, life: 0.4, maxLife: 0.4, hue: this.fireworks[this.fireworks.length - 1].hue });
+    },
+
+    spawnConfetti(x, y, count) {
+      for (let i = 0; i < count; i++) {
+        const a = rand(0, Math.PI * 2);
+        const sp = rand(190, 560) * (isMobile ? 0.8 : 1);
+        const life = rand(2.4, 4.4);
+        this.confetti.push({
+          x: x + rand(-20, 20),
+          y: y + rand(-20, 20),
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - rand(60, 220),
+          w: rand(4, 8),
+          h: rand(2.5, 4.5),
+          rot: rand(0, 6.28),
+          vr: rand(-9, 9),
+          hue: pick(RAINBOW),
+          sway: rand(0, 6.28),
+          life: life,
+          maxLife: life
+        });
+      }
+    },
+
+    // 文字炸开、蛋糕登场的总爆发
+    onExplosion(cx, cy, R) {
+      this.flash = 1;
+      this.shake = 1;
+      this.rings.push({ x: cx, y: cy, r: R * 0.4, maxR: R * 6.5, life: 0.65, maxLife: 0.65, hue: 190 });
+      this.rings.push({ x: cx, y: cy, r: R * 0.2, maxR: R * 4.5, life: 0.45, maxLife: 0.45, hue: 320 });
+
+      // 围绕蛋糕一圈同时炸开烟花
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + rand(-0.3, 0.3);
+        const rr = R * rand(1.5, 2.6);
+        this.spawnFirework(cx + Math.cos(a) * rr * 1.15, cy + Math.sin(a) * rr * 0.75, rand(1.0, 1.45));
+      }
+      // 彩带大爆发
+      const nS = isMobile ? 16 : 30;
+      for (let i = 0; i < nS; i++) this.streamers.push(new Streamer(cx, cy, R));
+      this.spawnConfetti(cx, cy, isMobile ? 60 : 110);
+
+      this.streamTimer = rand(0.5, 0.9);
+      this.fwTimer = rand(0.5, 0.9);
+    },
+
+    update(dt, env) {
+      this.flash = Math.max(0, this.flash - dt * 3.0);
+      this.shake *= Math.exp(-dt * 5.2);
+      if (this.shake < 0.002) this.shake = 0;
+
+      // 蛋糕停留期间：持续补彩带、随机放烟花
+      if (env.cakeActive) {
+        this.fwTimer -= dt;
+        if (this.fwTimer <= 0) {
+          this.fwTimer = rand(0.7, 1.5);
+          const left = Math.random() < 0.5;
+          const x = left ? rand(W * 0.06, W * 0.28) : rand(W * 0.72, W * 0.94);
+          const y = rand(H * 0.10, H * 0.44);
+          this.spawnFirework(x, y, rand(0.72, 1.1));
+        }
+        this.streamTimer -= dt;
+        if (this.streamTimer <= 0) {
+          this.streamTimer = rand(0.5, 1.05);
+          this.streamers.push(new Streamer(env.cx, env.cy, env.R));
+        }
+      }
+
+      for (const s of this.streamers) s.update(dt);
+      this.streamers = this.streamers.filter((s) => !s.dead);
+      for (const f of this.fireworks) f.update(dt);
+      this.fireworks = this.fireworks.filter((f) => !f.dead);
+
+      // 彩纸：受空气阻力 + 重力 + 左右飘摆
+      const drag = Math.exp(-dt * 1.15);
+      for (const c of this.confetti) {
+        if (c.life <= 0) continue;
+        c.vx *= drag;
+        c.vy = c.vy * drag + 240 * dt;
+        if (c.vy > 210) c.vy = 210;
+        c.x += c.vx * dt + Math.sin((c.maxLife - c.life) * 5.5 + c.sway) * 26 * dt;
+        c.y += c.vy * dt;
+        c.rot += c.vr * dt;
+        c.life -= dt;
+      }
+      this.confetti = this.confetti.filter((c) => c.life > 0 && c.y < H + 80);
+
+      for (const r of this.rings) r.life -= dt;
+      this.rings = this.rings.filter((r) => r.life > 0);
+    },
+
+    draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, W, H);
+
+      // ---- 冲击波圆环 ----
+      ctx.globalCompositeOperation = 'lighter';
+      for (const r of this.rings) {
+        const t = 1 - r.life / r.maxLife;
+        const ease = 1 - Math.pow(1 - t, 3);
+        const rad = r.r + (r.maxR - r.r) * ease;
+        const alpha = Math.pow(1 - t, 1.6) * 0.6;
+        ctx.strokeStyle = 'hsla(' + r.hue + ', 100%, 72%, ' + alpha + ')';
+        ctx.lineWidth = Math.max(1, 9 * (1 - t));
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // ---- 烟花 ----
+      for (const f of this.fireworks) f.draw(ctx);
+
+      // ---- 彩纸 ----
+      ctx.globalCompositeOperation = 'lighter';
+      for (const c of this.confetti) {
+        if (c.life <= 0) continue;
+        const a = clamp(c.life / c.maxLife, 0, 1);
+        const alpha = Math.min(1, a * 2.2);
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = 'hsla(' + c.hue + ', 100%, 62%, ' + (0.9 * alpha) + ')';
+        ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h * (0.45 + 0.55 * Math.abs(Math.sin(c.rot * 1.7 + c.sway))));
+        ctx.restore();
+      }
+
+      // ---- 彩带 ----
+      for (const s of this.streamers) s.draw(ctx);
+
+      // ---- 爆炸瞬间的白光 ----
+      if (this.flash > 0.01) {
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+        g.addColorStop(0, 'rgba(205, 225, 255, ' + (0.85 * this.flash) + ')');
+        g.addColorStop(0.35, 'rgba(140, 170, 255, ' + (0.35 * this.flash) + ')');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  };
+
+  /* =========================================================
+   * 九、渲染与主循环
+   * ========================================================= */
+  function renderGL() {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(program);
+
+    // 主粒子
+    bindMain();
+    gl.uniform1f(U.uTime, time);
+    gl.uniform1f(U.uProgress, progress);
+    gl.uniform1f(U.uStagger, stagger);
+    gl.uniform1f(U.uTurb, turb);
+    gl.uniform1f(U.uBurst, burst);
+    gl.uniform1f(U.uRot, rot);
+    gl.uniform1f(U.uRotW, rotW);
+    gl.uniform1f(U.uAlpha, 1.0);
+    gl.uniform1f(U.uAspect, aspect);
+    gl.uniform1f(U.uCamZ, camZ);
+    gl.uniform1f(U.uBaseSize, BASE_SIZE * DPR * S);
+    gl.drawArrays(gl.POINTS, 0, N);
+
+    // 星空
+    if (starAlpha > 0.01) {
+      bindStars();
+      gl.uniform1f(U.uProgress, 1.0);   // 星星不需要变形
+      gl.uniform1f(U.uStagger, 0.0);
+      gl.uniform1f(U.uTurb, 0.0);
+      gl.uniform1f(U.uBurst, 0.0);
+      gl.uniform1f(U.uRot, 0.0);
+      gl.uniform1f(U.uRotW, 0.0);
+      gl.uniform1f(U.uAlpha, starAlpha);
+      gl.uniform1f(U.uBaseSize, BASE_SIZE * 0.85 * DPR * S);
+      gl.drawArrays(gl.POINTS, 0, STAR_N);
+    }
+  }
+
+  let lastT = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    time += dt;
+
+    updateTimeline(dt);
+
+    const pj = cakeProjection();
+    const cakeActive = STEPS[stepIdx].shape === 'cake' && stepTimer < STEPS[stepIdx].morph + STEPS[stepIdx].hold - 0.6;
+    fx.update(dt, { cakeActive: cakeActive, cx: pj.cx, cy: pj.cy, R: pj.R });
+
+    // 爆炸时的镜头震动
+    if (fx.shake > 0.001) {
+      const amp = fx.shake * 16;
+      const dx = (Math.random() - 0.5) * amp;
+      const dy = (Math.random() - 0.5) * amp;
+      stage.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + (1 + fx.shake * 0.015).toFixed(3) + ')';
+    } else if (stage.style.transform) {
+      stage.style.transform = '';
+    }
+
+    renderGL();
+    fx.draw();
+    requestAnimationFrame(loop);
+  }
+
+  /* =========================================================
+   * 十、交互事件
+   * ========================================================= */
+  function bindEvents() {
+    window.addEventListener('resize', resize);
+
+    // 点击任意位置 -> 在鼠标处炸一朵烟花
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      fx.spawnFirework(e.clientX, e.clientY, 1.05);
+    });
+
+    document.getElementById('btn-replay').addEventListener('click', (e) => {
+      e.stopPropagation();
+      startStep(0);
+    });
+
+    document.getElementById('btn-fireworks').addEventListener('click', (e) => {
+      e.stopPropagation();
+      for (let i = 0; i < 3; i++) {
+        fx.spawnFirework(rand(W * 0.12, W * 0.88), rand(H * 0.14, H * 0.5), rand(0.9, 1.3));
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'r' || e.key === 'R') startStep(0);
+      if (e.code === 'Space') {
+        e.preventDefault();
+        fx.spawnFirework(rand(W * 0.15, W * 0.85), rand(H * 0.15, H * 0.5), 1.2);
+      }
+    });
+  }
+
+  /* =========================================================
+   * 十一、启动
+   * ========================================================= */
+  function boot() {
+    resize();
+    if (!initGL()) return;
+    buildShapes();
+    initBuffers();
+    bindEvents();
+
+    // 先把初始视图参数写进 uniform
+    gl.useProgram(program);
+    gl.uniform1f(U.uAspect, aspect);
+    gl.uniform1f(U.uCamZ, camZ);
+    gl.uniform1f(U.uBaseSize, BASE_SIZE * DPR * S);
+
+    startStep(0);
+    lastT = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
