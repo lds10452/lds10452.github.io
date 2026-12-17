@@ -105,7 +105,7 @@
 </div>
 
 <!-- 背景音乐：loop 表示循环播放，一直放到页面关闭或用户手动静音 -->
-<audio id="bgm" src="birthdayMusic.mp3" loop preload="auto"></audio>
+<audio id="bgm" src="birthdayMusic.mp3" loop preload="auto" playsinline webkit-playsinline x5-playsinline></audio>
 
 <script>
 (function () {
@@ -1387,34 +1387,63 @@
 
     // 背景音乐：循环播放 birthdayMusic.mp3，重播时也不打断，一直放到关闭页面
     const bgm = document.getElementById('bgm');
-    let bgmWanted = false;   // 用户是否已经想听音乐（自动续播时用）
+    let bgmWanted = false;   // 用户是否已经想听音乐（首次点击/触摸后才为 true）
+
+    // 尝试播放一次：被浏览器拦截时静默忽略，不报错
+    function tryBgm() {
+      if (!bgm || !bgm.paused) return;
+      try { bgm.muted = false; } catch (err) {}
+      const p = bgm.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+
+    // 用户点击/触摸/按键后调用：标记想听音乐，并处理微信/QQ 内置浏览器的特殊情况
     function playBgm() {
       if (!bgm) return;
       bgmWanted = true;
-      if (!bgm.paused) return;
-      const p = bgm.play();
-      if (p && p.catch) p.catch(() => {});   // 被浏览器拦截时静默忽略，等用户下次操作再试
+      // 有的安卓浏览器音频加载失败后状态会卡死，重置一下再试
+      if (bgm.error || bgm.networkState === 3) {
+        try { bgm.load(); } catch (err) {}
+      }
+      tryBgm();
+      // 微信内置浏览器（X5 内核）经常要等 WeixinJSBridge 回调里调用才能出声
+      if (typeof WeixinJSBridge !== 'undefined' && WeixinJSBridge.invoke) {
+        WeixinJSBridge.invoke('getNetworkType', {}, function () { tryBgm(); });
+      }
     }
-    // 电脑浏览器一般可直接自动播放；手机浏览器要求用户先触摸/点击页面才允许出声
-    playBgm();
-    window.addEventListener('pointerdown', playBgm);
-    window.addEventListener('touchstart', playBgm, { passive: true });
-    window.addEventListener('keydown', playBgm);
 
-    // 手机端容易因为网络卡顿、切到后台、来电等被系统暂停，这里做自动续播兜底
+    // 电脑浏览器先尝试自动播放（被手机浏览器拦截也不会报错，等用户操作后再播）
+    tryBgm();
+
+    // 微信内置浏览器：等桥接准备好后自动补播一次
+    document.addEventListener('WeixinJSBridgeReady', function () {
+      bgmWanted = true;
+      playBgm();
+    }, false);
+
+    // 各种“用户操作”都监听一遍：点、摸、松手、按键（不同安卓浏览器认可的时机不一样）
+    ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, playBgm, ev === 'touchstart' || ev === 'touchend' ? { passive: true } : undefined);
+    });
+
+    // 手机端容易因为网络卡顿、切后台、来电、锁屏等被系统暂停，这里做自动续播兜底
     if (bgm) {
-      bgm.addEventListener('ended', () => { bgm.currentTime = 0; playBgm(); });   // 个别手机不认 loop，兜底重播
+      bgm.addEventListener('ended', () => { bgm.currentTime = 0; tryBgm(); });   // 个别手机不认 loop，兜底重播
       bgm.addEventListener('pause', () => {
-        if (bgmWanted && !document.hidden && bgm.currentTime > 0.2) setTimeout(playBgm, 300);
+        if (bgmWanted && !document.hidden && bgm.currentTime > 0.1) setTimeout(tryBgm, 300);
       });
       bgm.addEventListener('error', () => {
         if (!bgmWanted) return;
-        setTimeout(() => { try { bgm.load(); } catch (err) {} playBgm(); }, 1500);
+        setTimeout(() => { try { bgm.load(); } catch (err) {} tryBgm(); }, 1500);
       });
     }
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && bgmWanted) playBgm();
     });
+    // 兜底轮询：只要用户点过页面、音乐还没在播（被系统或浏览器拦住），每 0.8 秒自动补播一次
+    setInterval(function () {
+      if (bgmWanted && !document.hidden && bgm && bgm.paused) tryBgm();
+    }, 800);
 
     // 交互：轻点放烟花，按住左右拖动可以手动旋转蛋糕
     window.addEventListener('pointerdown', (e) => {
