@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#040a26">
+<title>Merry Christmas · snowmail.js</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #040a26; }
+  body { font-family: "Microsoft YaHei", system-ui, sans-serif; }
+
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* 四周暗角，像视频一样有柔和压暗 */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 50%, rgba(2, 4, 18, 0.5) 100%),
+      linear-gradient(to bottom, rgba(2, 4, 16, 0.25) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 84%, rgba(2, 4, 16, 0.35) 100%);
+  }
+
+  /* 左上角代码面板：snowmail.js */
+  #codePanel {
+    position: fixed;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    user-select: none;
+    color: #e9f1ff;
+    font-family: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, "Courier New", "Microsoft YaHei", monospace;
+    text-shadow: 0 0 10px rgba(110, 160, 255, 0.35);
+    will-change: opacity;
+  }
+  #codePanel .c-title {
+    display: flex;
+    align-items: center;
+    gap: 0.72em;
+    font-size: 1.22em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #ffffff;
+    margin-bottom: 1.3em;
+    white-space: nowrap;
+  }
+  #codePanel .c-title i {
+    display: inline-block;
+    width: 3.1em;
+    height: 1px;
+    background: rgba(186, 204, 238, 0.55);
+  }
+  #codePanel .ln {
+    display: flex;
+    align-items: baseline;
+    line-height: 1.86;
+    white-space: pre;
+  }
+  #codePanel .ln .no {
+    flex: 0 0 2.55em;
+    color: #63739e;
+    font-weight: 400;
+  }
+  #codePanel .ln .tx { white-space: pre; }
+  .tk-c { color: #8ea3d0; }
+  .tk-k { color: #ff8f7a; }
+  .tk-s { color: #ffcf7a; }
+  .tk-v { color: #e9f1ff; }
+  .tk-m { color: #bcd9ff; }
+  .tk-p { color: #aebbe0; }
+  .tk-h { color: #ffa1c4; font-size: 1.08em; }
+  #cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.05em;
+    background: #ffd27a;
+    margin-left: 1px;
+    vertical-align: -0.16em;
+    box-shadow: 0 0 6px rgba(255, 210, 122, 0.85);
+    animation: blink 1s steps(2, start) infinite;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+
+  /* 底部操作提示 */
+  #hint {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    pointer-events: none;
+    user-select: none;
+    white-space: nowrap;
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    font-size: clamp(11px, 1.25vw, 13px);
+    letter-spacing: 0.14em;
+    color: rgba(214, 228, 255, 0.58);
+    text-shadow: 0 0 10px rgba(110, 170, 255, 0.55);
+    animation: hintBreath 3.6s ease-in-out infinite;
+  }
+  @keyframes hintBreath {
+    0%, 100% { opacity: 0.62; }
+    50% { opacity: 0.95; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+
+<div id="codePanel">
+  <div class="c-title"><span>snowmail.js</span><i></i></div>
+  <div id="cLines"></div>
+</div>
+
+<div id="hint">点击画面放星光 · 双击画面或按 R 重播</div>
+
+<script src="snowmail.js"></script>
+</body>
+</html>
