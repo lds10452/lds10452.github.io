@@ -86,33 +86,50 @@
     const l = { W: W, H: H, portrait: portrait };
 
     if (!portrait) {
-      // 横屏：严格按视频（16:9 左右）构图
-      l.tree = { cx: W * 0.5, apexY: H * 0.105, baseY: H * 0.925 };
-      l.code = { x: W * 0.032, y: H * 0.142, fs: clamp(H * 0.0176, 10, 19) };
-      l.merry = { cx: W * 0.828, cy: H * 0.425, fs: clamp(H * 0.086, 26, 80), maxW: W * 0.295 };
+      // 横屏：Merry Christmas 放到顶部居中；圣诞树下移一点，给顶部标题让出空间
+      l.tree = { cx: W * 0.5, apexY: H * 0.25, baseY: H * 0.925 };
+      l.merry = { cx: W * 0.5, cy: H * 0.10, fs: clamp(H * 0.076, 26, 76), maxW: W * 0.62 };
       l.houseScale = 1;
       // 结尾牵手看树的“两个小人”位置（视频里在树底右前方）
       l.figures = { x: W * 0.728, y: H * 0.984, s: H * 0.074 };
       l.moon = { x: W * 0.818, y: H * 0.155, r: H * 0.027 };
     } else {
-      // 竖屏（手机）：右侧 Merry Christmas 移到顶部；
-      // 左侧代码面板放在中上部，会被圣诞树粒子盖住，看起来像在树的背面
-      l.tree = { cx: W * 0.5, apexY: H * 0.405, baseY: H * 0.945 };
-      l.code = { x: W * 0.055, y: H * 0.205, fs: clamp(W * 0.026, 8.5, 15) };
-      l.merry = { cx: W * 0.5, cy: H * 0.135, fs: clamp(W * 0.105, 24, 56), maxW: W * 0.86 };
+      // 竖屏（手机）：与电脑端保持同一套构图——Merry Christmas 在顶部居中
+      l.tree = { cx: W * 0.5, apexY: H * 0.30, baseY: H * 0.945 };
+      l.merry = { cx: W * 0.5, cy: H * 0.125, fs: clamp(W * 0.095, 24, 60), maxW: W * 0.86 };
       l.houseScale = 1.55;
       l.figures = { x: W * 0.70, y: H * 0.968, s: W * 0.135 };
-      l.moon = { x: W * 0.84, y: H * 0.052, r: W * 0.044 };
+      l.moon = { x: W * 0.84, y: H * 0.050, r: W * 0.042 };
     }
 
     // 圣诞树尺寸
     const th = l.tree.baseY - l.tree.apexY;
     l.tree.h = th;
-    l.tree.rx = Math.min(portrait ? W * 0.33 : W * 0.215, th * 0.47);
+    l.tree.rx = Math.min(portrait ? W * 0.27 : W * 0.215, th * (portrait ? 0.47 : 0.44));
 
     // Merry Christmas 字号 & 副标题
     l.merry.subFs = clamp(portrait ? W * 0.031 : H * 0.0205, 10, 22);
     l.merry.subCy = l.merry.cy + l.merry.fs * 0.62 + l.merry.subFs * 0.6;
+
+    // ---- 左侧代码面板：拆成左右两列，分布在圣诞树上半部分的左右两侧（电脑/手机统一） ----
+    const maxEm = CODE_LINES.reduce(function (m, line) { return Math.max(m, codeLineEm(line)); }, 0);
+    const codeFs = portrait ? clamp(W * 0.020, 7.5, 12) : clamp(Math.min(H * 0.019, W * 0.023), 10, 18);
+    const colW = maxEm * codeFs;
+    const cTitleFs = codeFs * 1.22;
+    const cTotalH = cTitleFs * 1.55 + codeFs * 1.35 + 7 * codeFs * 1.86;
+    const bandMid = l.tree.apexY + th * 0.31;          // 树上半身（约 31% 高度处）作为两列代码的垂直中心
+    let codeY = bandMid - cTotalH / 2;
+    const titleBottom = l.merry.subCy + l.merry.subFs * 2.15;
+    if (codeY < titleBottom) codeY = titleBottom;
+    const rxBand = l.tree.rx * Math.pow(0.31, 1.02) * tierShape(0.31);
+    const gapC = codeFs * 1.5;
+    let xL = l.tree.cx - rxBand - gapC - colW;
+    let xR = l.tree.cx + rxBand + gapC;
+    const minX = W * 0.025, maxR = W * 0.975;
+    if (xL < minX) xL = minX;
+    if (xR + colW > maxR) xR = maxR - colW;
+    if (xR < xL + colW + W * 0.03) xR = Math.min(maxR - colW, xL + colW + W * 0.03);
+    l.code = { fs: codeFs, xL: xL, xR: xR, y: codeY, colW: colW, split: 8 };
 
     // 雪村房子：[x比例, 底部y比例, 宽度比例, 样式]
     const defs = [
@@ -2496,9 +2513,9 @@
   function computeCodeState() {
     let counts, cursor = -1;
     if (STATE.preview || STATE.dissolve > 0) {
-      // 开场预览：只显示前 6 行，光标停在 06 行末尾
-      counts = CODE_FULL.map(function (v, i) { return i < 6 ? v : -1; });
-      cursor = 5;
+      // 开场预览：左右两列代码都完整显示，开场画面更对称完整
+      counts = CODE_FULL.slice();
+      cursor = -1;
     } else if (STATE.buildT >= 0) {
       const T = STATE.buildT;
       counts = CODE_FULL.map(function (len, i) {
@@ -2519,13 +2536,29 @@
     codeCursor = cursor;
   }
 
-  // 直接在画布上绘制代码面板（渲染顺序排在圣诞树之前，所以树会盖在文字上，像在树背面）
+  // 代码字符宽度估算：中文/全角/♡ 按 1.02em，英文数字按 0.61em，用来把两列代码摆进树两侧的空间
+  function codeCharEm(ch) {
+    return /[\u2e80-\u9fff\uff00-\uffef♡]/.test(ch) ? 1.02 : 0.61;
+  }
+  function codeLineEm(line) {
+    let em = 2.55;                                  // 行号列宽
+    for (let s = 0; s < line.segs.length; s++) {
+      const txt = line.segs[s][1];
+      for (let i = 0; i < txt.length; i++) em += codeCharEm(txt[i]);
+    }
+    return em;
+  }
+
+  // 直接在画布上绘制代码面板：左右两列，贴在圣诞树上半部分两侧
+  // （渲染顺序排在圣诞树之前，树会盖在文字上，像在树背面）
   function drawCodePanel() {
     if (STATE.codeAlpha <= 0.01) return;
-    const x = L.code.x, y = L.code.y, fs = L.code.fs;
+    const C = L.code;
+    const xL = C.xL, xR = C.xR, y = C.y, fs = C.fs;
     const titleFs = fs * 1.22;
     const lineH = fs * 1.86;
     const noW = fs * 2.55;
+    const split = C.split || 8;
 
     ctx.save();
     ctx.globalAlpha = STATE.codeAlpha;
@@ -2534,20 +2567,30 @@
     ctx.shadowColor = 'rgba(110,160,255,0.45)';
     ctx.shadowBlur = Math.max(2, fs * 0.55);
 
-    // 标题：snowmail.js + 装饰细线
+    // 左列顶部标题：snowmail.js + 装饰细线
     ctx.font = '700 ' + titleFs + 'px "Cascadia Mono", Consolas, "Courier New", "Microsoft YaHei", monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('snowmail.js', x, y + titleFs);
+    ctx.fillText('snowmail.js', xL, y + titleFs);
     const tw = ctx.measureText('snowmail.js').width;
     ctx.shadowBlur = 0;
     ctx.strokeStyle = 'rgba(186,204,238,0.55)';
     ctx.lineWidth = Math.max(1, fs * 0.08);
     ctx.beginPath();
-    ctx.moveTo(x + tw + fs * 0.75, y + titleFs * 0.66);
-    ctx.lineTo(x + tw + fs * 0.75 + fs * 3.1, y + titleFs * 0.66);
+    ctx.moveTo(xL + tw + fs * 0.75, y + titleFs * 0.66);
+    ctx.lineTo(xL + tw + fs * 0.75 + fs * 3.1, y + titleFs * 0.66);
     ctx.stroke();
 
-    // 代码行
+    // 右列顶部：一条对称的装饰细线 + 小星芒，视觉上与左列呼应
+    const ry = y + titleFs * 0.68;
+    ctx.strokeStyle = 'rgba(190,212,245,0.34)';
+    ctx.lineWidth = Math.max(1, fs * 0.075);
+    ctx.beginPath();
+    ctx.moveTo(xR + fs * 1.5, ry);
+    ctx.lineTo(xR + C.colW * 0.86, ry);
+    ctx.stroke();
+    drawGlint(xR + fs * 0.55, ry, fs * 1.15, 0.6 * STATE.codeAlpha, '226,242,255');
+
+    // 代码行（01~08 在左列，09~15 在右列，首行基线对齐）
     ctx.font = '400 ' + fs + 'px "Cascadia Mono", Consolas, "SFMono-Regular", "Courier New", "Microsoft YaHei", monospace';
     const firstBase = y + titleFs * 1.55 + fs * 1.35;
     const blinkOn = (time * 1.1) % 1 < 0.58;
@@ -2555,13 +2598,16 @@
       const count = codeCounts[i] === undefined ? -1 : codeCounts[i];
       if (count < 0) continue;
       const line = CODE_LINES[i];
-      const by = firstBase + i * lineH;
+      const leftCol = i < split;
+      const colX = leftCol ? xL : xR;
+      const row = leftCol ? i : i - split;
+      const by = firstBase + row * lineH;
       // 行号
       ctx.fillStyle = CODE_COLORS.n;
-      ctx.fillText(line.n, x, by);
+      ctx.fillText(line.n, colX, by);
       // 已打出的字符片段（按语法配色）
       let rem = count;
-      let cx = x + noW;
+      let cx = colX + noW;
       for (let s = 0; s < line.segs.length && rem > 0; s++) {
         const txt = line.segs[s][1].slice(0, rem);
         if (!txt.length) break;
