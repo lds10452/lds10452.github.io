@@ -95,13 +95,14 @@
       l.figures = { x: W * 0.728, y: H * 0.984, s: H * 0.074 };
       l.moon = { x: W * 0.818, y: H * 0.155, r: H * 0.027 };
     } else {
-      // 竖屏：代码在顶部、标题在中上、圣诞树居中偏下
-      l.tree = { cx: W * 0.5, apexY: H * 0.385, baseY: H * 0.94 };
-      l.code = { x: W * 0.055, y: H * 0.06, fs: clamp(W * 0.026, 8.5, 15) };
-      l.merry = { cx: W * 0.5, cy: H * 0.288, fs: clamp(W * 0.105, 24, 56), maxW: W * 0.86 };
+      // 竖屏（手机）：右侧 Merry Christmas 移到顶部；
+      // 左侧代码面板放在中上部，会被圣诞树粒子盖住，看起来像在树的背面
+      l.tree = { cx: W * 0.5, apexY: H * 0.405, baseY: H * 0.945 };
+      l.code = { x: W * 0.055, y: H * 0.205, fs: clamp(W * 0.026, 8.5, 15) };
+      l.merry = { cx: W * 0.5, cy: H * 0.135, fs: clamp(W * 0.105, 24, 56), maxW: W * 0.86 };
       l.houseScale = 1.55;
-      l.figures = { x: W * 0.69, y: H * 0.968, s: W * 0.135 };
-      l.moon = { x: W * 0.80, y: H * 0.098, r: W * 0.058 };
+      l.figures = { x: W * 0.70, y: H * 0.968, s: W * 0.135 };
+      l.moon = { x: W * 0.84, y: H * 0.052, r: W * 0.044 };
     }
 
     // 圣诞树尺寸
@@ -135,11 +136,6 @@
     buildMerry();
     initSnow();
     initStars();
-    // 代码面板位置与字号
-    const panel = document.getElementById('codePanel');
-    panel.style.left = L.code.x + 'px';
-    panel.style.top = L.code.y + 'px';
-    panel.style.fontSize = L.code.fs + 'px';
   }
 
   /* =========================================================
@@ -2476,9 +2472,11 @@
   const BLANK_T = 0.3;          // 空行停顿
   const CODE_T0 = 0.45;         // 重建阶段开始后多久开始打第一行
   let CODE_SCHED = [], CODE_FULL = [], CODE_TOTAL_END = 0;
-  const cLinesEl = document.getElementById('cLines');
-  const codePanelEl = document.getElementById('codePanel');
-  let lineEls = [], lineCacheCount = [], lineCacheCur = [];
+  const CODE_COLORS = {
+    n: '#63739e', c: '#8ea3d0', k: '#ff8f7a', s: '#ffcf7a',
+    v: '#e9f1ff', m: '#bcd9ff', p: '#aebbe0', h: '#ffa1c4'
+  };
+  let codeCounts = [], codeCursor = -1;   // 当前每行打到第几个字、光标所在行
 
   function initCode() {
     let acc = CODE_T0;
@@ -2494,38 +2492,9 @@
     CODE_TOTAL_END = acc;
   }
 
-  function buildCodeDom() {
-    cLinesEl.innerHTML = '';
-    lineEls = []; lineCacheCount = []; lineCacheCur = [];
-    for (let i = 0; i < CODE_LINES.length; i++) {
-      const d = document.createElement('div');
-      d.className = 'ln';
-      d.style.display = 'none';
-      cLinesEl.appendChild(d);
-      lineEls.push(d);
-      lineCacheCount.push(-2);
-      lineCacheCur.push(false);
-    }
-  }
-
-  function lineHtml(i, count, withCursor) {
-    const line = CODE_LINES[i];
-    let remain = count;
-    let html = '<span class="no">' + line.n + '</span><span class="tx">';
-    for (let s = 0; s < line.segs.length && remain > 0; s++) {
-      const part = line.segs[s][1].slice(0, remain);
-      if (part.length > 0) html += '<span class="tk-' + line.segs[s][0] + '">' + part + '</span>';
-      remain -= part.length;
-    }
-    if (withCursor) html += '<span id="cursor"></span>';
-    html += '</span>';
-    return html;
-  }
-
-  function updateCodePanel() {
-    codePanelEl.style.opacity = STATE.codeAlpha.toFixed(3);
+  // 计算当前时刻代码面板每个字显示情况
+  function computeCodeState() {
     let counts, cursor = -1;
-
     if (STATE.preview || STATE.dissolve > 0) {
       // 开场预览：只显示前 6 行，光标停在 06 行末尾
       counts = CODE_FULL.map(function (v, i) { return i < 6 ? v : -1; });
@@ -2546,17 +2515,73 @@
     } else {
       counts = CODE_FULL.map(function () { return -1; });
     }
+    codeCounts = counts;
+    codeCursor = cursor;
+  }
 
+  // 直接在画布上绘制代码面板（渲染顺序排在圣诞树之前，所以树会盖在文字上，像在树背面）
+  function drawCodePanel() {
+    if (STATE.codeAlpha <= 0.01) return;
+    const x = L.code.x, y = L.code.y, fs = L.code.fs;
+    const titleFs = fs * 1.22;
+    const lineH = fs * 1.86;
+    const noW = fs * 2.55;
+
+    ctx.save();
+    ctx.globalAlpha = STATE.codeAlpha;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.shadowColor = 'rgba(110,160,255,0.45)';
+    ctx.shadowBlur = Math.max(2, fs * 0.55);
+
+    // 标题：snowmail.js + 装饰细线
+    ctx.font = '700 ' + titleFs + 'px "Cascadia Mono", Consolas, "Courier New", "Microsoft YaHei", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('snowmail.js', x, y + titleFs);
+    const tw = ctx.measureText('snowmail.js').width;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(186,204,238,0.55)';
+    ctx.lineWidth = Math.max(1, fs * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(x + tw + fs * 0.75, y + titleFs * 0.66);
+    ctx.lineTo(x + tw + fs * 0.75 + fs * 3.1, y + titleFs * 0.66);
+    ctx.stroke();
+
+    // 代码行
+    ctx.font = '400 ' + fs + 'px "Cascadia Mono", Consolas, "SFMono-Regular", "Courier New", "Microsoft YaHei", monospace';
+    const firstBase = y + titleFs * 1.55 + fs * 1.35;
+    const blinkOn = (time * 1.1) % 1 < 0.58;
     for (let i = 0; i < CODE_LINES.length; i++) {
-      const show = counts[i] >= 0;
-      const cur = cursor === i;
-      if (counts[i] !== lineCacheCount[i] || cur !== lineCacheCur[i]) {
-        lineEls[i].style.display = show ? 'flex' : 'none';
-        if (show) lineEls[i].innerHTML = lineHtml(i, counts[i], cur);
-        lineCacheCount[i] = counts[i];
-        lineCacheCur[i] = cur;
+      const count = codeCounts[i] === undefined ? -1 : codeCounts[i];
+      if (count < 0) continue;
+      const line = CODE_LINES[i];
+      const by = firstBase + i * lineH;
+      // 行号
+      ctx.fillStyle = CODE_COLORS.n;
+      ctx.fillText(line.n, x, by);
+      // 已打出的字符片段（按语法配色）
+      let rem = count;
+      let cx = x + noW;
+      for (let s = 0; s < line.segs.length && rem > 0; s++) {
+        const txt = line.segs[s][1].slice(0, rem);
+        if (!txt.length) break;
+        ctx.fillStyle = CODE_COLORS[line.segs[s][0]] || '#e9f1ff';
+        ctx.fillText(txt, cx, by);
+        cx += ctx.measureText(txt).width;
+        rem -= txt.length;
+      }
+      // 闪烁光标
+      if (i === codeCursor && blinkOn) {
+        const cw = Math.max(1.5, fs * 0.14), chh = fs * 1.05;
+        ctx.fillStyle = '#ffd27a';
+        ctx.shadowColor = 'rgba(255,210,122,0.85)';
+        ctx.shadowBlur = fs * 0.55;
+        ctx.fillRect(cx + fs * 0.08, by - fs * 0.82, cw, chh);
+        ctx.shadowColor = 'rgba(110,160,255,0.45)';
+        ctx.shadowBlur = Math.max(2, fs * 0.55);
       }
     }
+    ctx.restore();
   }
 
   /* =========================================================
@@ -2643,7 +2668,6 @@
     figSparkTimer = 0;
     lastTapT = 0;
     merryBurstAt = -1;
-    for (let i = 0; i < lineCacheCount.length; i++) { lineCacheCount[i] = -2; lineCacheCur[i] = false; }
   }
 
   /* =========================================================
@@ -2665,6 +2689,8 @@
     drawMeteors();
     // 5) 背景层小雪花
     drawSnowDots(snowDots);
+    // 5.5) 左侧代码面板（画在圣诞树之前，树会盖住它 → 看起来像在树的背面）
+    drawCodePanel();
     // 6) 圣诞树（含树底光晕、光柱、挂饰、星星、光环）
     drawTree();
     // 6.3) 从树顶星星落下的结尾光束
@@ -2687,7 +2713,7 @@
 
     checkEvents(prevTime, time);
     updateFlags();
-    updateCodePanel();
+    computeCodeState();
     updateSnow(dt);
     updateMeteors(dt);
     updateBurstPts(dt);
@@ -2727,13 +2753,11 @@
   function boot() {
     buildFlakeSprites();
     initCode();
-    buildCodeDom();
     resize();
     initTree();
 
     // 点击任意位置：放一小簇星光 + 一颗流星；快速双击/双点画面：重新播放
     window.addEventListener('pointerdown', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#codePanel')) return;
       const now = performance.now();
       const dx = e.clientX - lastTapX, dy = e.clientY - lastTapY;
       if (now - lastTapT < 340 && dx * dx + dy * dy < 1600) {
