@@ -94,18 +94,19 @@
       l.figures = { x: W * 0.728, y: H * 0.984, s: H * 0.074 };
       l.moon = { x: W * 0.818, y: H * 0.155, r: H * 0.027 };
     } else {
-      // 竖屏（手机）：与电脑端保持同一套构图——Merry Christmas 在顶部居中
-      l.tree = { cx: W * 0.5, apexY: H * 0.30, baseY: H * 0.945 };
-      l.merry = { cx: W * 0.5, cy: H * 0.125, fs: clamp(W * 0.095, 24, 60), maxW: W * 0.86 };
+      // 竖屏（手机）：与电脑端保持同一套构图——Merry Christmas 在顶部居中；
+      // 圣诞树整体放大（底部宽度约 1.5 倍，高度尽量撑满屏幕），顶部仍给标题留出空间
+      l.tree = { cx: W * 0.5, apexY: H * 0.235, baseY: H * 0.975 };
+      l.merry = { cx: W * 0.5, cy: H * 0.11, fs: clamp(W * 0.095, 24, 60), maxW: W * 0.86 };
       l.houseScale = 1.55;
-      l.figures = { x: W * 0.70, y: H * 0.968, s: W * 0.135 };
-      l.moon = { x: W * 0.84, y: H * 0.050, r: W * 0.042 };
+      l.figures = { x: W * 0.86, y: H * 0.955, s: W * 0.135 };
+      l.moon = { x: W * 0.84, y: H * 0.046, r: W * 0.042 };
     }
 
     // 圣诞树尺寸
     const th = l.tree.baseY - l.tree.apexY;
     l.tree.h = th;
-    l.tree.rx = Math.min(portrait ? W * 0.27 : W * 0.215, th * (portrait ? 0.47 : 0.44));
+    l.tree.rx = Math.min(portrait ? W * 0.405 : W * 0.215, th * (portrait ? 0.47 : 0.44));
 
     // Merry Christmas 字号 & 副标题
     l.merry.subFs = clamp(portrait ? W * 0.031 : H * 0.0205, 10, 22);
@@ -113,7 +114,7 @@
 
     // ---- 左侧代码面板：拆成左右两列，分布在圣诞树上半部分的左右两侧（电脑/手机统一） ----
     const maxEm = CODE_LINES.reduce(function (m, line) { return Math.max(m, codeLineEm(line)); }, 0);
-    const codeFs = portrait ? clamp(W * 0.020, 7.5, 12) : clamp(Math.min(H * 0.019, W * 0.023), 10, 18);
+    const codeFs = portrait ? clamp(W * 0.019, 7.5, 12) : clamp(Math.min(H * 0.019, W * 0.023), 10, 18);
     const colW = maxEm * codeFs;
     const cTitleFs = codeFs * 1.22;
     const cTotalH = cTitleFs * 1.55 + codeFs * 1.35 + 7 * codeFs * 1.86;
@@ -961,13 +962,24 @@
       });
     }
 
-    // 挂在树上的小信封 / 礼物盒 / 铃铛 / 小雪花
+    // 挂在树上的小装饰：小相框、心愿卡片、丝带蝴蝶结、小铃铛、拐杖糖，外加信封/礼物盒点缀
+    // 高度错开、左右交替，像真的挂满枝头的小礼物
     icons = [
-      { t: 0.30, ang: Math.PI / 2 - 0.72, kind: 'gift', col: '#cfe2ff', ph: 0.4 },
-      { t: 0.52, ang: Math.PI / 2 + 0.78, kind: 'mail', col: '#e6efff', ph: 1.6 },
-      { t: 0.66, ang: Math.PI / 2 - 0.95, kind: 'gift', col: '#ffd3e2', ph: 2.7 },
-      { t: 0.78, ang: Math.PI / 2 + 0.96, kind: 'bell', col: '#ffe3a3', ph: 3.9 },
-      { t: 0.44, ang: Math.PI / 2 - 0.38, kind: 'snow', col: '#d9ecff', ph: 5.1 }
+      { t: 0.17, ang: Math.PI / 2 - 0.62, kind: 'frame', ph: 0.4 },
+      { t: 0.22, ang: Math.PI / 2 + 0.66, kind: 'card', ph: 1.2 },
+      { t: 0.28, ang: Math.PI / 2 + 0.24, kind: 'cane', ph: 2.0 },
+      { t: 0.34, ang: Math.PI / 2 - 0.88, kind: 'bow', ph: 2.8 },
+      { t: 0.40, ang: Math.PI / 2 - 0.32, kind: 'bell', ph: 3.5 },
+      { t: 0.47, ang: Math.PI / 2 + 0.9, kind: 'frame', ph: 4.3 },
+      { t: 0.53, ang: Math.PI / 2 + 0.1, kind: 'cane', ph: 5.0 },
+      { t: 0.59, ang: Math.PI / 2 - 0.68, kind: 'card', ph: 5.8 },
+      { t: 0.66, ang: Math.PI / 2 + 0.58, kind: 'bow', ph: 0.9 },
+      { t: 0.71, ang: Math.PI / 2 - 0.12, kind: 'bell', ph: 1.9 },
+      { t: 0.78, ang: Math.PI / 2 + 0.84, kind: 'cane', ph: 2.6 },
+      { t: 0.84, ang: Math.PI / 2 - 0.58, kind: 'frame', ph: 3.3 },
+      { t: 0.90, ang: Math.PI / 2 + 0.3, kind: 'bow', ph: 4.1 },
+      { t: 0.43, ang: Math.PI / 2 + 0.46, kind: 'mail', ph: 4.8 },
+      { t: 0.62, ang: Math.PI / 2 - 0.96, kind: 'gift', ph: 5.5 }
     ];
 
     // 上升光柱粒子
@@ -1253,6 +1265,190 @@
     }
   }
 
+  // 写实小彩灯的颜色表：暖白 / 红 / 绿 / 蓝 / 粉 / 黄
+  const BULB_COLORS = [
+    { core: '#fff7e2', mid: '#ffc45c', rim: '#a85e10', glow: '255,182,92' },   // 暖白
+    { core: '#ffe3dc', mid: '#ff5a60', rim: '#8a1420', glow: '255,92,102' },   // 红
+    { core: '#eafff2', mid: '#55e08e', rim: '#157844', glow: '96,232,146' },   // 绿
+    { core: '#e8f4ff', mid: '#62aaff', rim: '#154a96', glow: '104,172,255' },  // 蓝
+    { core: '#fff1fb', mid: '#ff8ed6', rim: '#9e3a80', glow: '255,146,218' },  // 粉
+    { core: '#fffbe2', mid: '#ffdf68', rim: '#a5861c', glow: '255,226,122' }   // 黄
+  ];
+  // 颜色排列顺序：相邻两颗颜色一定不同，也不会形成死板循环
+  const BULB_ORDER = [0, 1, 2, 3, 4, 5, 1, 3, 0, 4, 2, 5];
+
+  // 小彩灯：一条多色灯串，从树顶开始螺旋绕 5 圈垂挂到树底
+  // 灯线是淡白色光轨；绕到树背面的光轨和灯泡都隐藏不显示，只露出正面部分
+  function drawWarmLights(prog, alpha, U) {
+    const sMax = clamp((prog * 1.06 - 0.04) / 0.93, 0, 1);
+    if (sMax <= 0.004) return;
+    const T = L.tree;
+    const turns = 5.0;                        // 从树顶绕 5 圈往下挂
+    const ang0 = 0.6;
+    // 螺旋上某个高度 t 对应的绕树角度
+    const spiralAng = function (t) { return ang0 + ((t - 0.025) / 0.925) * turns * TAU; };
+    const wireCount = IS_MOBILE ? 60 : 90;     // 光轨采样点（数量多保证曲线顺滑）
+    const pts = [];
+    for (let i = 0; i <= wireCount; i++) {
+      const u = i / wireCount;
+      const t = 0.025 + u * 0.925;
+      if (t > sMax + 0.02) break;
+      const ang = ang0 + u * turns * TAU;
+      const rad = coneBase(t) * 1.075 + 2.2 * Math.sin(t * 22 + 1.3);
+      pts.push({
+        x: T.cx + Math.cos(ang) * rad,
+        y: T.apexY + t * T.h + 1.8 * Math.sin(t * 15 + 0.7),
+        t: t, ang: ang, i: i
+      });
+    }
+    if (!pts.length) return;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = 'lighter';
+
+    // ---- 1) 灯线 → 炫酷光轨：三层流光线条 + 沿光轨跑动的亮珠；背面部分不显示 ----
+    if (pts.length > 1) {
+      const wireSegs = [];
+      for (let k = 1; k < pts.length; k++) {
+        const a0 = pts[k - 1], b0 = pts[k];
+        // sin(ang) > 0 表示朝向观众（正面），背面线段直接跳过不画
+        if (Math.sin(a0.ang) <= 0.02 || Math.sin(b0.ang) <= 0.02) continue;
+        wireSegs.push({
+          ax: a0.x, ay: a0.y, bx: b0.x, by: b0.y,
+          cx: (a0.x + b0.x) / 2, cy: (a0.y + b0.y) / 2 + 1.8 * U,
+          k: k
+        });
+      }
+      // 按给定宽度和颜色画一遍全部正面的光轨线段
+      const strokeSegs = function (widthU, colFn) {
+        ctx.lineWidth = Math.max(0.7, widthU * U);
+        for (let sig = 0; sig < wireSegs.length; sig++) {
+          const sg = wireSegs[sig];
+          ctx.strokeStyle = colFn(sg);
+          ctx.beginPath();
+          ctx.moveTo(sg.ax, sg.ay);
+          ctx.quadraticCurveTo(sg.cx, sg.cy, sg.bx, sg.by);
+          ctx.stroke();
+        }
+      };
+      // 外层大范围冰蓝柔光
+      strokeSegs(8.2, function () {
+        return 'rgba(110,180,255,' + (0.13 * alpha).toFixed(3) + ')';
+      });
+      // 中层光轨：亮度顺着流光微微起伏
+      strokeSegs(3.6, function (sg) {
+        const wave = 0.55 + 0.45 * Math.sin(sg.k * 0.6 - time * 3.4);
+        return 'rgba(175,220,255,' + (0.26 * alpha * (0.65 + 0.35 * wave)).toFixed(3) + ')';
+      });
+      // 亮芯：流光经过的地方更亮更白
+      strokeSegs(1.35, function (sg) {
+        const wave = Math.pow(0.5 + 0.5 * Math.sin(sg.k * 0.6 - time * 3.4), 2);
+        return 'rgba(' + Math.round(226 + 29 * wave) + ',' + Math.round(240 + 15 * wave) +
+          ',255,' + ((0.4 + 0.52 * wave) * alpha).toFixed(3) + ')';
+      });
+      // 三颗沿光轨快速跑动的亮珠（带光晕和十字星芒），像能量在光轨里流动
+      for (let p = 0; p < 3; p++) {
+        const u = ((time * 0.16 + p / 3) % 1 + 1) % 1;
+        const fi = u * (pts.length - 1);
+        const k0 = Math.floor(fi), k1 = Math.min(pts.length - 1, k0 + 1);
+        const fr = fi - k0;
+        const a0 = pts[k0], b0 = pts[k1];
+        if (Math.sin(a0.ang) <= 0.05 || Math.sin(b0.ang) <= 0.05) continue;
+        // 沿灯线的下垂弧线插值
+        const mx = (a0.x + b0.x) / 2, my = (a0.y + b0.y) / 2 + 1.8 * U;
+        const inv = 1 - fr;
+        const px = inv * inv * a0.x + 2 * inv * fr * mx + fr * fr * b0.x;
+        const py = inv * inv * a0.y + 2 * inv * fr * my + fr * fr * b0.y;
+        dot(px, py, 7.5 * U, '120,190,255', 0.16 * alpha);
+        dot(px, py, 4.0 * U, '190,228,255', 0.45 * alpha);
+        dot(px, py, 1.9 * U, '255,255,255', 0.95 * alpha);
+        drawGlint(px, py, 5.5 * U, 0.7 * alpha, '230,244,255');
+      }
+    }
+
+    // ---- 2) 灯泡参数：灯泡独立按稀疏数量挂在光轨上（不要那么密集），背面跳过 ----
+    const bulbCount = IS_MOBILE ? 26 : 36;
+    const bulbs = [];
+    for (let k = 0; k < bulbCount; k++) {
+      const t = 0.04 + (k / bulbCount) * 0.90;
+      if (t > sMax + 0.02) break;
+      const ang = spiralAng(t);
+      const sa = Math.sin(ang);
+      if (sa <= 0.1) continue;                 // 绕到树背面的灯泡不显示
+      const rad = coneBase(t) * 1.075 + 2.2 * Math.sin(t * 22 + 1.3);
+      const p = {
+        x: T.cx + Math.cos(ang) * rad,
+        y: T.apexY + t * T.h + 1.8 * Math.sin(t * 15 + 0.7),
+        t: t, ang: ang
+      };
+      const front = 0.78 + 0.22 * sa;
+      const col = BULB_COLORS[BULB_ORDER[(k + 2) % BULB_ORDER.length]];
+      const h = hash01(k * 4.7 + 1.3);
+      const r = (4.95 + (k % 3) * 0.6) * U * front;   // 比上一版小三分之一
+      const sockH = r * 0.92;
+      const cx = p.x;
+      const cy = p.y + sockH + r * 0.92;       // 灯泡挂在灯座下面
+      const edge = clamp((sMax - t) / 0.04, 0, 1);
+      const tw = 0.76 + 0.24 * Math.sin(time * (1.3 + h * 1.5) + k * 1.7);
+      const a = alpha * edge * tw * (0.78 + 0.22 * sa);
+      bulbs.push({ p: p, r: r, sockH: sockH, cx: cx, cy: cy, col: col, a: a, h: h, k: k });
+    }
+
+    // ---- 3) 灯泡光晕（叠加发光，颜色跟着灯泡颜色走） ----
+    ctx.globalCompositeOperation = 'lighter';
+    for (let b = 0; b < bulbs.length; b++) {
+      const q = bulbs[b];
+      const g = q.col.glow;
+      dot(q.cx, q.cy, q.r * 4.6, g, q.a * 0.13);
+      dot(q.cx, q.cy, q.r * 2.3, g, q.a * 0.24);
+      dot(q.cx, q.cy, q.r * 1.15, '255,248,230', q.a * 0.35);
+    }
+
+    // ---- 4) 灯座 + 玻璃灯泡（普通模式，色彩扎实像真实小彩灯） ----
+    ctx.globalCompositeOperation = 'source-over';
+    for (let b = 0; b < bulbs.length; b++) {
+      const q = bulbs[b];
+      const p = q.p, r = q.r;
+      ctx.globalAlpha = clamp(q.a, 0, 1);
+      // 灯座（深色小塑料帽，接在灯线下方）
+      ctx.fillStyle = '#1b2430';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(p.x - r * 0.34, p.y - r * 0.08, r * 0.68, q.sockH, r * 0.18);
+      else ctx.rect(p.x - r * 0.34, p.y - r * 0.08, r * 0.68, q.sockH);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 145, 180, 0.35)';
+      ctx.fillRect(p.x - r * 0.26, p.y + r * 0.02, r * 0.14, q.sockH * 0.72);
+      // 玻璃灯泡：中心灯丝最亮 → 饱和色 → 深色边缘
+      const bg = ctx.createRadialGradient(
+        q.cx - r * 0.22, q.cy - r * 0.26, r * 0.05,
+        q.cx, q.cy, r * 1.12
+      );
+      bg.addColorStop(0, '#fffdf2');
+      bg.addColorStop(0.26, q.col.core);
+      bg.addColorStop(0.58, q.col.mid);
+      bg.addColorStop(1, q.col.rim);
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.ellipse(q.cx, q.cy, r, r * 1.06, 0, 0, TAU);
+      ctx.fill();
+      // 玻璃边缘暗轮廓
+      ctx.strokeStyle = 'rgba(10, 14, 24, 0.28)';
+      ctx.lineWidth = Math.max(0.6, r * 0.1);
+      ctx.stroke();
+      // 灯丝热点
+      ctx.fillStyle = 'rgba(255, 253, 238, ' + (0.85 * q.a).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(q.cx + r * 0.02, q.cy + r * 0.02, r * 0.3, 0, TAU); ctx.fill();
+      // 玻璃高光
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + (0.72 * q.a).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.ellipse(q.cx - r * 0.34, q.cy - r * 0.38, r * 0.2, r * 0.32, -0.6, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawIcon(x, y, kind, col, size, a) {
     ctx.save();
     ctx.translate(x, y);
@@ -1409,19 +1605,245 @@
       const gl = Math.pow(Math.max(0, Math.sin(time * 1.7 + o.ph * 3.1)), 8);
       if (gl > 0.08) drawGlint(x, y, sz * (1.5 + gl * 1.5), gl * 0.8 * a, '255,250,240');
     }
-    // 小图标挂件
+    // 小挂件：相框、心愿卡、蝴蝶结、铃铛、拐杖糖等（挂在枝上轻轻摆动）
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < icons.length; i++) {
       const ic = icons[i];
       const pop = clamp((prog - ic.t) / 0.07, 0, 1);
       if (pop <= 0) continue;
       const rad = coneBase(ic.t) * 1.03;
-      const x = T.cx + Math.cos(ic.ang) * rad;
-      const y = T.apexY + ic.t * T.h + Math.sin(time * 1.1 + ic.ph) * 1.5 * U;
+      const ax = T.cx + Math.cos(ic.ang) * rad;
+      const ay = T.apexY + ic.t * T.h;
       const a = alpha * clamp(pop * 2, 0, 1);
-      const s = (9 + ic.t * 3) * U * easeOutBack(pop);
-      drawIcon(x, y, ic.kind, ic.col, s, a);
+      const sp = (16.5 + ic.t * 4.4) * U * easeOutBack(pop);
+      const sway = Math.sin(time * 1.25 + ic.ph) * 0.1;
+      const hang = (8 + ic.t * 2.6) * U;
+      // 出现时的小光圈
+      if (pop < 1) {
+        const fa = (1 - pop) * 0.5 * alpha;
+        ctx.strokeStyle = 'rgba(255,246,220,' + fa.toFixed(3) + ')';
+        ctx.lineWidth = 1.2 * U;
+        ctx.beginPath(); ctx.arc(ax, ay + hang + sp * 0.5, sp * (0.9 + pop * 1.6), 0, TAU); ctx.stroke();
+      }
+      drawCharm(ax, ay, hang, sway, ic.kind, sp, a, ic.ph);
+      ctx.globalCompositeOperation = 'lighter';
     }
+  }
+
+  // 单个挂饰的绘制：顶部是挂绳，下面是会轻轻摆动的相框 / 心愿卡 / 蝴蝶结 / 铃铛 / 拐杖糖
+  function drawCharm(ax, ay, hangLen, sway, kind, s, a, ph) {
+    if (a <= 0.01) return;
+    ctx.save();
+    ctx.translate(ax, ay);
+
+    // 挂绳
+    ctx.strokeStyle = 'rgba(255, 228, 176,' + (0.5 * a).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(0.8, s * 0.05);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, hangLen); ctx.stroke();
+
+    ctx.translate(0, hangLen);
+    ctx.rotate(sway);
+
+    // 背后的暖色微光
+    ctx.globalCompositeOperation = 'lighter';
+    const tw0 = 0.6 + 0.4 * Math.sin(time * 1.7 + ph * 2.1);
+    dot(0, s * 0.48, s * 1.25, '255,196,110', 0.10 * a * tw0);
+    dot(0, s * 0.48, s * 0.78, '255,224,160', 0.08 * a * tw0);
+
+    // 挂饰本体用普通模式，颜色更饱满
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = clamp(a, 0, 1);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    if (kind === 'frame') {
+      // ===== 小相框：金色画框 + 里面是雪夜小树 =====
+      const w = s * 0.94, h = s * 1.02;
+      ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = Math.max(1, s * 0.09);
+      ctx.beginPath(); ctx.arc(0, -s * 0.05, s * 0.09, 0, TAU); ctx.stroke();
+      const fg = ctx.createLinearGradient(-w / 2, 0, w / 2, h);
+      fg.addColorStop(0, '#ffe9b8'); fg.addColorStop(0.5, '#d79a45'); fg.addColorStop(1, '#9c6524');
+      ctx.fillStyle = fg;
+      const fx = -w / 2, fy = s * 0.04;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(fx, fy, w, h, s * 0.12); else ctx.rect(fx, fy, w, h);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90,56,20,0.65)'; ctx.lineWidth = Math.max(0.8, s * 0.055);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(fx, fy, w, h, s * 0.12); else ctx.rect(fx, fy, w, h);
+      ctx.stroke();
+      // 照片区域
+      const ix = fx + s * 0.12, iy = fy + s * 0.12, iw = w - s * 0.24, ih = h - s * 0.24;
+      const pg = ctx.createLinearGradient(0, iy, 0, iy + ih);
+      pg.addColorStop(0, '#1f3f7d'); pg.addColorStop(0.7, '#4a79bd'); pg.addColorStop(1, '#a9c8ef');
+      ctx.fillStyle = pg;
+      ctx.fillRect(ix, iy, iw, ih);
+      // 小雪山
+      ctx.fillStyle = 'rgba(236,244,255,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(ix, iy + ih);
+      ctx.quadraticCurveTo(ix + iw * 0.35, iy + ih * 0.68, ix + iw, iy + ih * 0.86);
+      ctx.lineTo(ix + iw, iy + ih);
+      ctx.closePath(); ctx.fill();
+      // 小圣诞树
+      ctx.fillStyle = '#2f9a63';
+      ctx.beginPath();
+      ctx.moveTo(ix + iw * 0.62, iy + ih * 0.24);
+      ctx.lineTo(ix + iw * 0.86, iy + ih * 0.72);
+      ctx.lineTo(ix + iw * 0.38, iy + ih * 0.72);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c98a3a';
+      ctx.fillRect(ix + iw * 0.58, iy + ih * 0.72, iw * 0.09, ih * 0.12);
+      // 小雪花点
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(ix + iw * 0.26, iy + ih * 0.22, s * 0.045, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(ix + iw * 0.78, iy + ih * 0.16, s * 0.035, 0, TAU); ctx.fill();
+      // 玻璃反光
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = Math.max(1, s * 0.07);
+      ctx.beginPath(); ctx.moveTo(ix + iw * 0.08, iy + ih * 0.3); ctx.lineTo(ix + iw * 0.34, iy + ih * 0.06); ctx.stroke();
+    } else if (kind === 'card') {
+      // ===== 心愿卡片：米色小卡片 + 小爱心 + 两行心愿字 =====
+      const w = s * 0.86, h = s * 0.98;
+      ctx.save();
+      ctx.rotate(-0.07);
+      const cg = ctx.createLinearGradient(0, 0, 0, h);
+      cg.addColorStop(0, '#fffaf0'); cg.addColorStop(1, '#efdbb4');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-w / 2, s * 0.04, w, h, s * 0.09); else ctx.rect(-w / 2, s * 0.04, w, h);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,110,64,0.62)'; ctx.lineWidth = Math.max(0.8, s * 0.05);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-w / 2, s * 0.04, w, h, s * 0.09); else ctx.rect(-w / 2, s * 0.04, w, h);
+      ctx.stroke();
+      // 内框细线
+      ctx.strokeStyle = 'rgba(214,136,96,0.5)'; ctx.lineWidth = Math.max(0.7, s * 0.035);
+      ctx.strokeRect(-w / 2 + s * 0.11, s * 0.15, w - s * 0.22, h - s * 0.22);
+      // 小爱心
+      ctx.fillStyle = '#ef5468';
+      const hy = s * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(0, hy + s * 0.11);
+      ctx.bezierCurveTo(-s * 0.2, hy - s * 0.02, -s * 0.1, hy - s * 0.16, 0, hy - s * 0.05);
+      ctx.bezierCurveTo(s * 0.1, hy - s * 0.16, s * 0.2, hy - s * 0.02, 0, hy + s * 0.11);
+      ctx.fill();
+      // 两行心愿短线
+      ctx.strokeStyle = '#b98a52'; ctx.lineWidth = Math.max(0.9, s * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.28, s * 0.62); ctx.lineTo(w * 0.26, s * 0.62);
+      ctx.moveTo(-w * 0.24, s * 0.76); ctx.lineTo(w * 0.16, s * 0.76);
+      ctx.stroke();
+      ctx.restore();
+      // 顶部红绳与小结
+      ctx.strokeStyle = '#e8455a'; ctx.lineWidth = Math.max(1, s * 0.07);
+      ctx.beginPath(); ctx.arc(0, s * 0.08, s * 0.075, 0, TAU); ctx.stroke();
+      ctx.fillStyle = '#ff6a7c';
+      ctx.beginPath(); ctx.arc(0, s * 0.04, s * 0.07, 0, TAU); ctx.fill();
+    } else if (kind === 'bow') {
+      // ===== 丝带蝴蝶结 =====
+      const bg = ctx.createLinearGradient(-s * 0.7, 0, s * 0.7, s * 0.5);
+      bg.addColorStop(0, '#ff7d8e'); bg.addColorStop(0.55, '#e0344d'); bg.addColorStop(1, '#a81f38');
+      ctx.fillStyle = bg;
+      // 左右两个环
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.18);
+      ctx.bezierCurveTo(-s * 0.2, -s * 0.28, -s * 0.82, -s * 0.22, -s * 0.66, s * 0.18);
+      ctx.bezierCurveTo(-s * 0.58, s * 0.38, -s * 0.2, s * 0.3, 0, s * 0.24);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.18);
+      ctx.bezierCurveTo(s * 0.2, -s * 0.28, s * 0.82, -s * 0.22, s * 0.66, s * 0.18);
+      ctx.bezierCurveTo(s * 0.58, s * 0.38, s * 0.2, s * 0.3, 0, s * 0.24);
+      ctx.closePath(); ctx.fill();
+      // 两条飘带
+      ctx.fillStyle = '#c92742';
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.06, s * 0.24); ctx.lineTo(-s * 0.34, s * 0.86);
+      ctx.lineTo(-s * 0.18, s * 0.78); ctx.lineTo(-s * 0.08, s * 0.9);
+      ctx.lineTo(s * 0.02, s * 0.32); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(s * 0.06, s * 0.24); ctx.lineTo(s * 0.36, s * 0.82);
+      ctx.lineTo(s * 0.2, s * 0.76); ctx.lineTo(s * 0.12, s * 0.88);
+      ctx.lineTo(-s * 0.02, s * 0.32); ctx.closePath(); ctx.fill();
+      // 中心结
+      ctx.fillStyle = '#ffb3be';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-s * 0.13, s * 0.1, s * 0.26, s * 0.22, s * 0.1); else ctx.rect(-s * 0.13, s * 0.1, s * 0.26, s * 0.22);
+      ctx.fill();
+      // 高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = Math.max(0.9, s * 0.055);
+      ctx.beginPath(); ctx.moveTo(-s * 0.5, s * 0.02); ctx.quadraticCurveTo(-s * 0.36, -s * 0.06, -s * 0.2, s * 0.08); ctx.stroke();
+    } else if (kind === 'bell') {
+      // ===== 小铃铛：金色铃身 + 顶部挂环 + 铃舌 =====
+      ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = Math.max(1, s * 0.08);
+      ctx.beginPath(); ctx.arc(0, s * 0.05, s * 0.085, 0, TAU); ctx.stroke();
+      const g = ctx.createLinearGradient(-s * 0.45, 0, s * 0.45, s * 0.8);
+      g.addColorStop(0, '#fff4cf'); g.addColorStop(0.45, '#ffc95c'); g.addColorStop(1, '#a86a18');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.46, s * 0.68);
+      ctx.quadraticCurveTo(-s * 0.42, s * 0.18, 0, s * 0.12);
+      ctx.quadraticCurveTo(s * 0.42, s * 0.18, s * 0.46, s * 0.68);
+      ctx.quadraticCurveTo(s * 0.6, s * 0.76, s * 0.62, s * 0.84);
+      ctx.lineTo(-s * 0.62, s * 0.84);
+      ctx.quadraticCurveTo(-s * 0.6, s * 0.76, -s * 0.46, s * 0.68);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(110,66,14,0.6)'; ctx.lineWidth = Math.max(0.8, s * 0.055); ctx.stroke();
+      // 铃口亮边
+      ctx.strokeStyle = 'rgba(255,246,210,0.8)'; ctx.lineWidth = Math.max(0.9, s * 0.065);
+      ctx.beginPath(); ctx.moveTo(-s * 0.6, s * 0.8); ctx.lineTo(s * 0.6, s * 0.8); ctx.stroke();
+      // 铃舌
+      ctx.fillStyle = '#ffe8ab';
+      ctx.beginPath(); ctx.arc(0, s * 0.92, s * 0.12, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(110,66,14,0.55)'; ctx.lineWidth = Math.max(0.7, s * 0.045); ctx.stroke();
+      // 高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(0.9, s * 0.07);
+      ctx.beginPath(); ctx.arc(-s * 0.1, s * 0.42, s * 0.26, Math.PI * 1.08, Math.PI * 1.45); ctx.stroke();
+    } else if (kind === 'cane') {
+      // ===== 拐杖糖：白底红条纹的弯钩糖杖 =====
+      ctx.save();
+      ctx.rotate(-0.12);
+      function canePath() {
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.12, s * 1.02);
+        ctx.lineTo(-s * 0.12, s * 0.34);
+        ctx.arc(s * 0.16, s * 0.34, s * 0.28, Math.PI, 0, false);
+        ctx.lineTo(s * 0.44, s * 0.52);
+      }
+      const cw = Math.max(3, s * 0.3);
+      // 阴影边
+      ctx.strokeStyle = 'rgba(96,54,60,0.45)';
+      ctx.lineWidth = cw + Math.max(1.2, s * 0.08);
+      canePath(); ctx.stroke();
+      // 白色糖体
+      ctx.strokeStyle = '#fff8f5';
+      ctx.lineWidth = cw;
+      canePath(); ctx.stroke();
+      // 红色斜条纹（沿路径的虚线）
+      ctx.strokeStyle = '#ef3d54';
+      ctx.lineWidth = cw * 0.92;
+      ctx.setLineDash([cw * 0.72, cw * 0.95]);
+      canePath(); ctx.stroke();
+      ctx.setLineDash([]);
+      // 高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = cw * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.2, s * 0.95); ctx.lineTo(-s * 0.2, s * 0.38);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // 信封 / 礼物盒等小图标沿用原画法
+      ctx.globalAlpha = 1;
+      drawIcon(0, s * 0.55, kind, kind === 'gift' ? '#cfe2ff' : '#e6efff', s * 0.72, 1);
+    }
+
+    // 偶尔闪一下星芒
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 1;
+    const gl = Math.pow(Math.max(0, Math.sin(time * 1.9 + ph * 2.7)), 8);
+    if (gl > 0.06) drawGlint(s * 0.28, s * 0.35, s * (0.95 + gl * 0.85), gl * 0.82 * a, '255,244,214');
+    ctx.restore();
   }
 
   // 树底雪地光环：虚线星轨 + 星点 + 环绕彗星 + 扩散涟漪，不再是实心椭圆线
@@ -1781,6 +2203,8 @@
       drawRibbons(prog, alpha, U);
       // 3) 挂饰与小图标
       drawOrnaments(prog, alpha, U);
+      // 3.5) 从树顶螺旋往下挂的暖光小彩灯（画在挂饰之上，更醒目）
+      drawWarmLights(prog, alpha, U);
       // 4) 树底光环与彗星
       drawGroundRings(prog, alpha, U);
       // 5) 树顶星星
@@ -2794,9 +3218,70 @@
   }
 
   /* =========================================================
-   * 十二、启动与交互
+   * 十二、背景音乐 & 启动交互
    * ========================================================= */
+  // 背景音乐：循环播放同目录下的 bgm.mp3（如林俊杰《White Christmas》）
+  // 注意：音频文件需自行准备（受版权保护，不能由代码附带），命名为 bgm.mp3 放在本目录即可
+  function setupBgm() {
+    const bgm = document.getElementById('bgm');
+    if (!bgm) return;
+    let wanted = false;      // 用户是否已经想听音乐（首次点击/触摸后为 true）
+    let retry = 0;           // 加载失败重试次数（文件缺失时不要无限重试）
+
+    function tryPlay() {
+      if (!bgm.paused) return;
+      try { bgm.muted = false; } catch (e) {}
+      const p = bgm.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+
+    function playBgm() {
+      wanted = true;
+      if (bgm.error || bgm.networkState === 3) {
+        if (retry > 4) return;
+        retry++;
+        try { bgm.load(); } catch (e) {}
+      }
+      tryPlay();
+      // 微信内置浏览器（X5 内核）经常要等 WeixinJSBridge 回调里调用才能出声
+      if (typeof WeixinJSBridge !== 'undefined' && WeixinJSBridge.invoke) {
+        WeixinJSBridge.invoke('getNetworkType', {}, function () { tryPlay(); });
+      }
+    }
+
+    // 页面加载先尝试自动播放（电脑浏览器可直接出声；手机被拦截会静默忽略）
+    tryPlay();
+
+    // 微信内置浏览器：桥接准备好后自动补播
+    document.addEventListener('WeixinJSBridgeReady', function () { playBgm(); }, false);
+
+    // 各种“用户操作”都监听一遍，适配不同安卓/iOS 浏览器认可的解锁时机
+    ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, playBgm, ev === 'touchstart' || ev === 'touchend' ? { passive: true } : undefined);
+    });
+
+    // 手机端切后台、来电、缓冲卡顿等导致暂停时自动续播
+    bgm.addEventListener('ended', function () { bgm.currentTime = 0; tryPlay(); });
+    bgm.addEventListener('pause', function () {
+      if (wanted && !document.hidden && bgm.currentTime > 0.1) setTimeout(tryPlay, 300);
+    });
+    bgm.addEventListener('error', function () {
+      if (!wanted || retry > 4) return;
+      retry++;
+      setTimeout(function () { try { bgm.load(); } catch (e) {} tryPlay(); }, 1500);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && wanted) tryPlay();
+    });
+
+    // 兜底轮询：只要用户点过页面、音乐还没在播（被系统或浏览器拦住），每 0.8 秒补播一次
+    setInterval(function () {
+      if (wanted && !document.hidden && bgm.paused && retry <= 4) tryPlay();
+    }, 800);
+  }
+
   function boot() {
+    setupBgm();
     buildFlakeSprites();
     initCode();
     resize();
