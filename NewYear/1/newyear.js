@@ -1,14 +1,15 @@
 /* =========================================================
  * 2027 新年快乐 · 跨年烟花秀（纯 Canvas 2D，无外部依赖）
  * 画面构成：夜空 / 远山 / 城市灯火 / 江面倒影 / 烟花
- * 时间轴：开场烟花 → 粒子数字 3 2 1 → 金色烟花字「2027 新年」→ 三只金色卡通盘角羊 →
+ * 时间轴：静夜金火花 → 金色数字 3 2 1 → 「2027 新年快乐」→ 三只金色卡通盘角羊 →
+ *         快闪祝福语（2026落幕 … 凡是过往，皆为序章）→「烟火向星辰 / 所愿皆成真」→
  *         零星光点蓄势 → 跨年烟花齐放（已去掉参考视频 11~20 秒段落）
  * ========================================================= */
 (function () {
   'use strict';
 
   const TAU = Math.PI * 2;
-  const LOOP = 22.6;   // 已去掉参考视频 11~20 秒的金色光带段，整体循环时长缩短
+  const LOOP = 27.0;   // 已去掉参考视频 11~20 秒的金色光带段；后面加了一串快闪祝福语，循环时长相应加长 4.4s
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -76,11 +77,14 @@
     // 「新年快乐」四个字（放在 2027 正下方，参考视频里是逐字从左往右写出来的）
     L.cxNewYear = W * 0.5;
     L.cyNewYear = horizonY - H * (portrait ? 0.30 : 0.32);
-    L.fsNewYear = Math.min(H * (portrait ? 0.082 : 0.108), W * (portrait ? 0.135 : 0.085));
+    L.fsNewYear = Math.min(H * (portrait ? 0.095 : 0.125), W * (portrait ? 0.15 : 0.10));
     // 祝福语「烟火向星辰 / 所愿皆成真」：分两行金色楷体，放在画面中上部
-    L.fsWish = Math.min(H * (portrait ? 0.064 : 0.09), W * (portrait ? 0.105 : 0.058));
-    L.cyWish1 = horizonY - H * (portrait ? 0.355 : 0.425);   // 第一行：烟火向星辰
-    L.cyWish2 = horizonY - H * (portrait ? 0.268 : 0.32);    // 第二行：所愿皆成真
+    // 每行 5 个字，宽度压到 0.50W 以内 → 字号可以放大，笔画更清楚；行距跟着字号走，两行不挤
+    L.fsWish = Math.min(H * (portrait ? 0.078 : 0.118), W * (portrait ? 0.75 : 0.50) / 5);
+    L.cyWish1 = horizonY - H * (portrait ? 0.355 : 0.43);    // 第一行：烟火向星辰
+    L.cyWish2 = horizonY - H * (portrait ? 0.268 : 0.295);   // 第二行：所愿皆成真
+    // 快闪祝福语（2026落幕 / 2027登场 / 愿我们 …）：单行居中，放在“烟火向星辰”两行中间的高度
+    L.cyLines = horizonY - H * (portrait ? 0.30 : 0.368);
 
     // 三只金色卡通盘角羊（2027 丁未羊年）：位置、大小按参考视频 8.5~8.9s 量出来的比例
     // 左边 0.20 金橙（较小）、中间 0.50 正金黄（最大最高）、右边 0.81 粉紫（较小，flip 镜像）
@@ -320,6 +324,9 @@
   /* =========================================================
    * 三、基础绘制工具
    * ========================================================= */
+  // 复用的临时颜色数组（drawSparks 里算“燃烧变色”时用，避免每帧给几千个粒子新建数组）
+  const _cTmp = [0, 0, 0];
+
   function dot(x, y, r, col, a) {
     if (a <= 0.004 || r <= 0.05) return;
     ctx.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + Math.min(1, a).toFixed(3) + ')';
@@ -479,7 +486,7 @@
   const rings = [];
   const sparks = [];
   const rockets = [];
-  const MAXS = IS_MOBILE ? 3800 : 5600;
+  const MAXS = IS_MOBILE ? 4200 : 6400;
 
   function addSmoke(x, y, r, col, a, life, vx, vy) {
     if (smokes.length > 150) smokes.shift();
@@ -647,13 +654,26 @@
     for (let i = 0; i < sparks.length; i++) {
       const s = sparks[i];
       const k = s.life / s.maxLife;
-      let a = clamp(k * 1.7, 0, 1);
+      let a = clamp(k * 2.1, 0, 1);
       if (s.tw) a *= 0.62 + 0.38 * Math.sin(s.life * s.tw + s.ph);
       if (s.crackle && k < 0.42) a *= 0.45 + 0.55 * Math.abs(Math.sin(s.life * 54 + s.ph));
+      // 燃尽前最后闪两下再暗掉（真实火星在快熄灭时都会忽明忽暗地挣扎一下）
+      if (k < 0.26) a *= 0.35 + 0.65 * Math.abs(Math.sin(s.life * 62 + s.ph * 3));
       if (a <= 0.012) continue;
       const col = s.col;
+      // 燃烧变色：刚炸开时白热偏亮 → 中段本色 → 快熄灭时冷却成暗橙红余烬（像真火星慢慢烧完）
+      let cr = col[0], cg = col[1], cb = col[2];
+      if (k > 0.8) {
+        const h = ((k - 0.8) / 0.2) * 0.38;
+        cr += (255 - cr) * h; cg += (255 - cg) * h; cb += (255 - cb) * h;
+      } else if (k < 0.45) {
+        const m = ((0.45 - k) / 0.45) * 0.62;
+        cr += (255 - cr) * m; cg += (122 - cg) * m; cb += (46 - cb) * m;
+      }
+      cr = cr | 0; cg = cg | 0; cb = cb | 0;
+      _cTmp[0] = cr; _cTmp[1] = cg; _cTmp[2] = cb;
       const r = s.size * (0.55 + 0.45 * k);
-      const tr = col[0] + ',' + col[1] + ',' + col[2];
+      const tr = cr + ',' + cg + ',' + cb;
       // 拖尾长度随寿命缩短（快熄灭时尾巴自然收短，更像真实火星）；圆点球(0.035)不画尾巴只留圆点
       if (s.trail > 0.05) {
         // 拖尾用带重力弧度的二次曲线：尾巴暗、靠近头部亮，像真正的火星划出的光迹
@@ -683,12 +703,12 @@
         ctx.beginPath(); ctx.moveTo(qx, qy); ctx.quadraticCurveTo(cx2, cy2, s.x, s.y); ctx.stroke();
       }
       if (r > 1.05) {
-        dot(s.x, s.y, r * 2.8, col, a * 0.2);
+        dot(s.x, s.y, r * 2.8, _cTmp, a * 0.2);
       }
-      dot(s.x, s.y, r * 1.2, col, a * 0.85);
+      dot(s.x, s.y, r * 1.2, _cTmp, a * 0.85);
       // 白热亮心：每个火星头部都有一颗更小更亮的核心，颜色才不会糊成一片
       if (r > 0.6) {
-        dot(s.x, s.y, Math.max(0.4, r * 0.55), mixWhite(col, 0.72), Math.min(1, a * 0.95));
+        dot(s.x, s.y, Math.max(0.4, r * 0.55), mixWhite(_cTmp, 0.72), Math.min(1, a * 0.95));
       }
     }
     ctx.restore();
@@ -711,6 +731,13 @@
       curve: rnd(-0.025, 0.025) * W, col: col, opts: opts, acc: 0,
       wob: rnd(0, TAU), wobAmp: rnd(5, 15) * VS
     });
+    // 发射瞬间：岸边一小撮被点燃的金色火花 + 一小团闪光，让“升起”有明确的起点
+    for (let k = 0; k < 5; k++) {
+      addSpark(sx + rnd(-4, 4) * VS, horizonY + rnd(-3, 1) * VS,
+        rnd(-26, 26) * VS, rnd(-48, -14) * VS, rnd(0.22, 0.42), rnd(0.6, 1.0) * VS,
+        Math.random() < 0.5 ? P.gold : P.warm, { grav: 0.06 * H, drag: 1.8, tw: 9 });
+    }
+    addFlash(sx, horizonY, 20 * VS, P.warm, 0.26, 0.2);
     addRefl(sx, col, 0.22, W * 0.03, waterH * 0.32, dur + 0.9);
   }
 
@@ -721,13 +748,13 @@
       const pos = rocketPos(r);
       r.x = pos[0]; r.y = pos[1];
       r.acc += dt;
-      // 上升途中不停往下掉火星（真实烟花的火箭尾部就是一条散落的金色火星流）
-      if (r.acc >= 0.016) {
+      // 上升途中不停往下掉火星（真实烟花的火箭尾部就是一条散落的金色火星流，带短拖尾）
+      if (r.acc >= 0.012) {
         r.acc = 0;
         addSpark(r.x + rnd(-1.2, 1.2) * VS, r.y + rnd(0, 3) * VS,
-          rnd(-12, 12) * VS, rnd(14, 38) * VS, rnd(0.24, 0.5), rnd(0.7, 1.25) * VS,
-          Math.random() < 0.55 ? P.gold : (Math.random() < 0.5 ? P.warm : P.orange),
-          { grav: 0.035 * H, drag: 1.9, tw: 5 });
+          rnd(-10, 10) * VS, rnd(18, 44) * VS, rnd(0.26, 0.55), rnd(0.6, 1.1) * VS,
+          Math.random() < 0.5 ? P.gold : (Math.random() < 0.5 ? P.warm : P.orange),
+          { grav: 0.04 * H, drag: 1.9, tw: 6, trail: 0.05 });
       }
       if (r.t >= r.dur) {
         burst(r.tx, r.ty, r.opts);
@@ -745,14 +772,24 @@
       const r = rockets[i];
       const c = r.col;
       const save = r.t;
-      // 尾迹用 3 段折线拼出来：越靠后越暗越细，像一颗拖着流星尾的上升烟花
+      // 尾迹：先画一条宽一点的淡色柔光带，再叠 4 段渐暗渐细的折线，越靠后越暗越细，
+      // 像一颗拖着长流星尾的上升烟花（比之前 3 段短尾更有升空的冲劲）
+      r.t = Math.max(0, save - r.dur * 0.28);
+      const tailP = rocketPos(r);
+      r.t = save;
+      ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.16)';
+      ctx.lineWidth = 6.5 * VS;
+      ctx.beginPath();
+      ctx.moveTo(tailP[0], tailP[1]);
+      ctx.lineTo(r.x, r.y);
+      ctx.stroke();
       let px = r.x, py = r.y;
-      for (let seg = 1; seg <= 3; seg++) {
-        r.t = Math.max(0, save - r.dur * 0.05 * seg);
+      for (let seg = 1; seg <= 4; seg++) {
+        r.t = Math.max(0, save - r.dur * 0.07 * seg);
         const pp = rocketPos(r);
-        const fade = 1 - seg / 3.6;
-        ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (0.78 * fade).toFixed(3) + ')';
-        ctx.lineWidth = Math.max(0.9, 2.6 * VS * fade);
+        const fade = 1 - seg / 5;
+        ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (0.85 * fade).toFixed(3) + ')';
+        ctx.lineWidth = Math.max(0.8, 2.8 * VS * fade);
         ctx.beginPath();
         ctx.moveTo(pp[0], pp[1]);
         ctx.lineTo(px, py);
@@ -825,7 +862,7 @@
     for (let i = 0; i < count; i++) {
       const ci = (Math.random() * cols.length) | 0;
       let col = cols[ci];
-      let ang, sp, life, inner = false;
+      let ang, sp, life, inner = false, star = false;
       if (fw === 'willow') {
         // 柳树：朝斜上方喷出，重力会让它自然垂成瀑布
         ang = -Math.PI * (0.12 + Math.random() * 0.76);
@@ -871,12 +908,19 @@
           sp = v0 * rnd(0.2, 0.42);
           col = cols.length > 1 ? cols[(ci + 1) % cols.length] : mixWhite(mainCol, 0.4);
           life = rnd(lifeMin, lifeMax) * 0.8;
+        } else if (u > 0.93) {
+          // 花心大亮星（约 7%）：颗粒更大更白、飞在中间层、烧得更久 → 花朵中间有几颗显眼的亮星，层次更真实
+          star = true;
+          sp = v0 * rnd(0.42, 0.72);
+          col = mixWhite(col, 0.32);
+          life = rnd(lifeMin, lifeMax) * 1.12;
         } else {
           sp = v0 * (0.36 + 0.64 * Math.sqrt(Math.random()));
           life = rnd(lifeMin, lifeMax);
         }
       }
-      const sz = rnd(0.95, 1.75) * szK;
+      let sz = rnd(0.95, 1.75) * szK;
+      if (star) sz *= 1.5;
       addSpark(x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, life * lifeMul, sz, col, {
         grav: g * rnd(0.8, 1.2), drag: drag * rnd(0.9, 1.1), tw: tw, trail: trail,
         crackle: (fw === 'chrys' || fw === 'peony') && !inner && Math.random() < 0.3
@@ -928,9 +972,21 @@
     return arr;
   }
 
+  // 估算一段文字的“视觉宽度”（一个汉字/全角标点算 1，数字字母 + 号算 0.58），用来给每句快闪祝福语自动选字号
+  function textUnits(s) {
+    let u = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === ' ') u += 0.2;                      // 空格（已减半）按 0.2 个字宽估算
+      else if (/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(s[i])) u += 1;
+      else u += 0.58;
+    }
+    return Math.max(1, u);
+  }
+
   // 把一段文字画到离屏画布并采样成光点
   // strokeW > 0 时给文字再描一圈同色粗边（楷体笔画细，加粗后采样出来才饱满、看得清楚）
-  function sampleText(text, fontPx, fontFamily, stepFactor, maxN, strokeW) {
+  // spaceScale：文字里含空格时用的“空格宽度倍率”，比如 0.5 表示空格只占字体默认空格宽度的一半
+  function sampleText(text, fontPx, fontFamily, stepFactor, maxN, strokeW, spaceScale) {
     const c = document.createElement('canvas');
     let g = c.getContext('2d');
     const font = 'bold ' + fontPx + 'px ' + fontFamily;
@@ -941,15 +997,38 @@
     c.width = cw; c.height = ch;
     g = c.getContext('2d');
     g.font = font;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
     g.fillStyle = '#fff';
     g.strokeStyle = '#fff';
     g.lineJoin = 'round';
-    g.fillText(text, cw / 2, ch / 2);
-    if (strokeW) {
-      g.lineWidth = strokeW;
-      g.strokeText(text, cw / 2, ch / 2);
+    const paint = function (txt, x, y) {
+      g.fillText(txt, x, y);
+      if (strokeW) {
+        g.lineWidth = strokeW;
+        g.strokeText(txt, x, y);
+      }
+    };
+    if (spaceScale && text.indexOf(' ') >= 0) {
+      // 逐字符绘制：空格宽度 = 字体默认空格宽度 × spaceScale，方便精确调 “+ n” 的间距
+      g.textBaseline = 'middle';
+      g.textAlign = 'left';
+      const spW = g.measureText(' ').width * spaceScale;
+      const glyphs = [];
+      let total = 0;
+      for (let i = 0; i < text.length; i++) {
+        const chr = text[i];
+        const w = chr === ' ' ? spW : g.measureText(chr).width;
+        glyphs.push({ ch: chr, w: w });
+        total += w;
+      }
+      let px0 = cw / 2 - total / 2;
+      for (let i = 0; i < glyphs.length; i++) {
+        if (glyphs[i].ch !== ' ') paint(glyphs[i].ch, px0, ch / 2);
+        px0 += glyphs[i].w;
+      }
+    } else {
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      paint(text, cw / 2, ch / 2);
     }
     const step = Math.max(2, Math.round(fontPx * stepFactor));
     return samplePoints(c, step, maxN);
@@ -1182,30 +1261,59 @@
         };
       } else {
         // 「新年快乐」：参考视频里是 4.7~6.1s 从左到右一个字一个字写出来的
-        // 楷体笔画细，只轻轻加一圈粗边（太粗笔画会糊在一起），采样密一些、颗粒小一点 → 四个字清晰可读
+        // 字放大 + 采样更密 + 颗粒更小 + 几乎不加粗 → 笔画之间不黏连，四个字清晰好认
         local = sampleText('新年快乐', L.fsNewYear,
-          '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.04, 1600, L.fsNewYear * 0.022);
+          '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.035, 1900, L.fsNewYear * 0.012);
         cx = L.cxNewYear; cy = L.cyNewYear;
-        trans = { rad: Math.min(W, H) * 0.045, delaySpread: 0.08, dur: 0.3 };
+        trans = { rad: Math.min(W, H) * 0.04, delaySpread: 0.07, dur: 0.28 };
         meta = {
-          xrDelay: 1.0, appear: 1.15, hold: 1.15, fade: 0.34, sizeMul: 0.78, bigRate: 0.14, kind: 'greet',
-          glowA: 0.8, coreRate: 0.35, jitter: Math.max(1.2, L.fsNewYear * 0.04 * 0.42)
+          xrDelay: 1.0, appear: 1.15, hold: 1.15, fade: 0.34, sizeMul: 0.62, bigRate: 0.14, kind: 'greet',
+          glowA: 0.62, coreRate: 0.25, jitter: Math.max(1.0, L.fsNewYear * 0.035 * 0.3)
         };
       }
       meta.cols = def.kind === 'greet' ? [P.gold, P.amber, P.orange] : [P.gold, P.amber, P.warm];
       shape = buildShapeObj(local, cx, cy, 'local', trans, meta);
     } else if (def.kind === 'wish') {
-      // 「烟火向星辰 / 所愿皆成真」：在「2027 新年快乐」和卡通羊都散完之后出现，
+      // 「烟火向星辰 / 所愿皆成真」：在一串快闪祝福语之后出现，作为整段文字的收束，
       // 分两行（line=0 上行 烟火向星辰，line=1 下行 所愿皆成真），沿用「新年快乐」的金色楷体质感，
-      // 从左到右逐字写出，最后变淡飘落，正好接上 12s 左右的蓄势段
+      // 从左到右逐字写出，最后变淡飘落，正好接上后面的蓄势段
       const text = def.line === 0 ? '烟火向星辰' : '所愿皆成真';
       const local = sampleText(text, L.fsWish,
-        '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.05, 1250, L.fsWish * 0.022);
+        '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.035, 2000, L.fsWish * 0.012);
       const cx = W * 0.5, cy = def.line === 0 ? L.cyWish1 : L.cyWish2;
-      shape = buildShapeObj(local, cx, cy, 'local', { rad: Math.min(W, H) * 0.04, delaySpread: 0.06, dur: 0.28 }, {
-        xrDelay: 0.5, appear: 0.85, hold: 1.15, fade: 0.4, sizeMul: 0.78, bigRate: 0.12, kind: 'wish',
-        glowA: 0.8, coreRate: 0.35, jitter: Math.max(1.2, L.fsWish * 0.05 * 0.42),
+      shape = buildShapeObj(local, cx, cy, 'local', { rad: Math.min(W, H) * 0.035, delaySpread: 0.06, dur: 0.28 }, {
+        xrDelay: 0.5, appear: 0.85, hold: 1.15, fade: 0.4, sizeMul: 0.64, bigRate: 0.12, kind: 'wish',
+        glowA: 0.62, coreRate: 0.25, jitter: Math.max(1.0, L.fsWish * 0.035 * 0.3),
         cols: [P.gold, P.amber, P.orange]
+      });
+    } else if (def.kind === 'line') {
+      // 「2026落幕 → 2027登场 → 愿我们 → 新的一年 → 健康+n → 好运+n → 财富+n → 凡是过往，皆为序章」
+      // 一串快闪祝福语：每句单行居中、按字数自动定字号（长句自动缩小，保证不超出屏幕），
+      // 从左到右快速写出，短停一下就飘散，紧接着下一句，像字幕一样一句接一句
+      // 文本可以用 \n 手动换行（长句换两行 → 每行更窄、字能放大，笔画不挤在一起）
+      const rows = def.text.split('\n');
+      let maxUnits = 1;
+      for (let ri = 0; ri < rows.length; ri++) maxUnits = Math.max(maxUnits, textUnits(rows[ri]));
+      // 字号尽量大（普通句桌面最高 0.14H；def.big 的 7 条短句字号放大 1.5 倍 → 最高 0.21H），
+      // 同时限制整行宽度不超出屏幕（普通句 0.50W、放大句 0.62W；竖屏 0.66W / 0.86W）
+      const fs = Math.min(
+        H * (portrait ? 0.105 : 0.14) * (def.big ? 1.5 : 1),
+        W * (portrait ? (def.big ? 0.86 : 0.66) : (def.big ? 0.62 : 0.50)) / maxUnits
+      );
+      const lineH = fs * 1.16;
+      const local = [];
+      for (let ri = 0; ri < rows.length; ri++) {
+        const pts = sampleText(rows[ri], fs,
+          '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.035, 1500, fs * 0.012, 0.5);
+        const yoff = (ri - (rows.length - 1) / 2) * lineH;
+        for (let k = 0; k < pts.length; k++) {
+          local.push({ x: pts[k].x, y: pts[k].y + yoff });
+        }
+      }
+      shape = buildShapeObj(local, W * 0.5, L.cyLines, 'local', { rad: Math.min(W, H) * 0.028, delaySpread: 0.04, dur: 0.2 }, {
+        xrDelay: 0.16, appear: 0.3, hold: 0.24, fade: 0.16, sizeMul: 0.64, bigRate: 0.1, kind: 'line',
+        glowA: 0.62, coreRate: 0.25, jitter: Math.max(1.0, fs * 0.035 * 0.3),
+        cols: def.cols || [P.gold, P.amber, P.orange]
       });
     } else if (def.kind === 'sheep') {
       const s = L.sheeps[def.idx];
@@ -1243,7 +1351,7 @@
       // 成形“点亮”瞬间：加一层柔和的金色闪光，数字/文字/卡通羊出现得更有仪式感
       if (!sh.lit && age >= sh.appear * 0.92) {
         sh.lit = true;
-        if (sh.kind === 'digit' || sh.kind === 'year' || sh.kind === 'greet' || sh.kind === 'wish') {
+        if (sh.kind === 'digit' || sh.kind === 'year' || sh.kind === 'greet' || sh.kind === 'wish' || sh.kind === 'line') {
           addFlash(sh.cx, sh.cy, Math.max(sh.halfW * 1.3, 44), [255, 214, 140], 0.14, 0.26);
         } else if (sh.kind === 'sheep') {
           addFlash(sh.cx + sh.driftX * age, sh.cy, Math.max(sh.halfW * 1.1, 40), [255, 220, 160], 0.12, 0.24);
@@ -1547,6 +1655,45 @@
       SC(t, cxf, 0.075, ccols, 8, 0.42, 1.45);
     }
 
+    // 8.5) 10.7 ~ 17.5s 文本祝福阶段：烟花不停，一直保持放烟花的热闹氛围
+    //      （低空彩花带继续但要稍微疏一点，并且中空烟花只放左右两侧，把画面中间让给文字）
+    for (let t = 10.80; t <= 17.45; t += 0.165) {
+      const xf = 0.09 + rngLow() * 0.84;
+      const ah = 0.14 + rngLow() * 0.10;
+      const cols = lowCols[(rngLow() * lowCols.length) | 0];
+      const roll = rngLow();
+      const big = rngLow() < 0.35;
+      const fw = roll < 0.42 ? 'peony' : roll < 0.72 ? 'chrys' : roll < 0.86 ? 'ball' : 'peony';
+      B(t + rngLow() * 0.04, xf, ah, {
+        fw: fw, cols: cols, count: big ? 58 : 46, speed: big ? 0.086 : 0.068,
+        size: big ? 0.98 : 0.9, smokeN: 2, smokeA: 1.1, refA: 0.52, refW: 0.09
+      }, 0.26);
+    }
+    for (let t = 10.85; t <= 17.4; t += 0.40) {
+      const xf = 0.08 + rngLow() * 0.84;
+      const fc = fntCols[(rngLow() * fntCols.length) | 0];
+      B(t, xf, 0.062, { fw: 'fountain', cols: fc, count: 42, speed: 0.054, size: 0.82, smokeN: 0, refA: 0.28, refW: 0.07 }, 0.2);
+    }
+    for (let t = 11.05; t <= 17.35; t += 0.62) {
+      const cxf = 0.22 + rngLow() * 0.56;
+      const ccols = cloudCols[(rngLow() * cloudCols.length) | 0];
+      SC(t, cxf, 0.075, ccols, 6, 0.42, 1.25);
+    }
+    // 左右两侧的中空烟花（x 只在 0.05~0.22 / 0.78~0.95，避开中间的文字区）
+    const sideCols = [[P.pink, P.magenta], [P.cyan, P.blue], [P.gold, P.orange], [P.purple, P.violet], [P.green, P.warm], [P.red, P.pink], [P.white, P.ice], [P.magenta, P.pink]];
+    let sideI = 0;
+    for (let t = 10.90; t <= 17.30; t += 0.50) {
+      const left = (sideI % 2 === 0);
+      const xf = left ? (0.05 + rngLow() * 0.17) : (0.78 + rngLow() * 0.17);
+      const ah = 0.22 + rngLow() * 0.22;
+      const sc = sideCols[sideI % sideCols.length];
+      B(t, xf, ah, {
+        fw: sideI % 3 === 0 ? 'chrys' : 'peony', cols: sc, count: 44, speed: 0.068, size: 0.92,
+        smokeN: 2, smokeA: 0.9, refA: 0.42, refW: 0.08
+      }, 0.35);
+      sideI++;
+    }
+
     // 9) 羊群散开（9.05s）之后，天空接连绽放的新礼花（对应参考 9.3 ~ 10.3s）
     B(9.30, 0.06, 0.17, { fw: 'peony', cols: [P.pink, P.warm], count: 44, speed: 0.055, smokeN: 2, refA: 0.45, refW: 0.09 }, 0.28);
     B(9.32, 0.90, 0.17, { fw: 'peony', cols: [P.gold, P.warm], count: 44, speed: 0.055, smokeN: 2, refA: 0.45, refW: 0.09 }, 0.28);
@@ -1562,13 +1709,13 @@
     B(10.40, 0.70, 0.30, { fw: 'peony', cols: [P.green, P.cyan], count: 62, speed: 0.06, size: 0.95, smokeN: 2, refA: 0.45 }, 0.3);
     B(10.46, 0.24, 0.28, { fw: 'peony', cols: [P.pink, P.purple], count: 62, speed: 0.06, size: 0.95, smokeN: 2, refA: 0.45 }, 0.3);
 
-    // ---- 12 ~ 14.6s 零星光点蓄势（能看到升空的火箭拖尾）----
-    B(12.10, 0.42, 0.28, { fw: 'peony', cols: [P.white, P.warm], count: 30, speed: 0.05 }, 0.55);
-    B(12.85, 0.56, 0.32, { fw: 'peony', cols: [P.gold, P.white], count: 28, speed: 0.048 }, 0.55);
-    B(13.45, 0.38, 0.18, { fw: 'peony', cols: [P.purple, P.pink], count: 46, speed: 0.07, smokeN: 4, smokeA: 1.1 }, 0.55);
-    B(13.95, 0.62, 0.36, { fw: 'peony', cols: [P.white], count: 26, speed: 0.045 }, 0.55);
-    B(14.35, 0.48, 0.34, { fw: 'peony', cols: [P.gold, P.warm], count: 26, speed: 0.045 }, 0.55);
-    B(14.60, 0.70, 0.26, { fw: 'peony', cols: [P.white, P.pink], count: 28, speed: 0.048 }, 0.55);
+    // ---- 16.5 ~ 19s 零星光点蓄势（能看到升空的火箭拖尾），为 18.9s 起的跨年齐放做铺垫 ----
+    B(16.50, 0.42, 0.28, { fw: 'peony', cols: [P.white, P.warm], count: 30, speed: 0.05 }, 0.55);
+    B(17.25, 0.56, 0.32, { fw: 'peony', cols: [P.gold, P.white], count: 28, speed: 0.048 }, 0.55);
+    B(17.85, 0.38, 0.18, { fw: 'peony', cols: [P.purple, P.pink], count: 46, speed: 0.07, smokeN: 4, smokeA: 1.1 }, 0.55);
+    B(18.35, 0.62, 0.36, { fw: 'peony', cols: [P.white], count: 26, speed: 0.045 }, 0.55);
+    B(18.75, 0.48, 0.34, { fw: 'peony', cols: [P.gold, P.warm], count: 26, speed: 0.045 }, 0.55);
+    B(19.00, 0.70, 0.26, { fw: 'peony', cols: [P.white, P.pink], count: 28, speed: 0.048 }, 0.55);
 
     // ---- 23.3 ~ 31.3s 跨年烟花齐放 ----
     B(23.35, 0.50, 0.44, { fw: 'chrys', cols: [P.white, P.warm], count: 150, speed: 0.17, lifeMul: 1.35, size: 1.15, refA: 0.62 }, 0.5);
@@ -1613,13 +1760,29 @@
     shapeDefs.push({ t: 7.58, kind: 'sheep', idx: 1 });
     shapeDefs.push({ t: 7.76, kind: 'sheep', idx: 0 });
     shapeDefs.push({ t: 7.88, kind: 'sheep', idx: 2 });
-    // 「烟火向星辰 / 所愿皆成真」：羊散开（9.05s）之后的两行祝福语，10.5s 左右写完、停留约 1.2s、12s 前散掉
-    shapeDefs.push({ t: 9.62, kind: 'wish', line: 0 });
-    shapeDefs.push({ t: 9.82, kind: 'wish', line: 1 });
+    // 一串快闪祝福语：羊散开（9.05s）之后依次显示，每句间隔 0.68s（单句总时长约 0.7s，快速切换不拖沓）
+    // 2026落幕 → 2027登场 → 愿我们 → 新的一年 → 健康+n → 好运+n → 财富+n → 凡是过往，皆为序章
+    // 前 7 条短句 big=1（字号放大到 1.5 倍）；最后一句「凡是过往 / 皆为序章」两行显示、不要逗号
+    const lines = [
+      ['2026落幕', [P.amber, P.gold, P.orange], 1],
+      ['2027登场', [P.gold, P.warm, P.amber], 1],
+      ['愿我们', [P.gold, P.pink, P.warm], 1],
+      ['新的一年', [P.pink, P.gold, P.warm], 1],
+      ['健康+ n', [P.green, P.gold, P.warm], 1],
+      ['好运+ n', [P.gold, P.amber, P.warm], 1],
+      ['财富+ n', [P.orange, P.gold, P.amber], 1],
+      ['凡是过往\n皆为序章', [P.ice, P.white, P.gold], 0]
+    ];
+    for (let i = 0; i < lines.length; i++) {
+      shapeDefs.push({ t: 9.42 + i * 0.68, kind: 'line', text: lines[i][0], cols: lines[i][1], big: lines[i][2] });
+    }
+    // 「烟火向星辰 / 所愿皆成真」：快闪祝福语之后的两行收束语，约 14.9s 开始写、16.5s 写完、17.7s 前散掉
+    shapeDefs.push({ t: 15.10, kind: 'wish', line: 0 });
+    shapeDefs.push({ t: 15.30, kind: 'wish', line: 1 });
 
-    // 已去掉参考视频 11~20 秒段落：把跨年烟花齐放（原 23.3s 起）整体前移到 14.5s 起
+    // 已去掉参考视频 11~20 秒段落：把跨年烟花齐放（原 23.3s 起）整体前移 4.45s → 18.9s 起
     for (let i = 0; i < burstDefs.length; i++) {
-      if (burstDefs[i].t >= 23.3) burstDefs[i].t -= 8.85;
+      if (burstDefs[i].t >= 23.3) burstDefs[i].t -= 4.45;
     }
     burstDefs.sort(function (a, b) { return a.t - b.t; });
   }
