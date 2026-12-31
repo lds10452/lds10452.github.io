@@ -10,7 +10,6 @@
 
   const TAU = Math.PI * 2;
   const LOOP = 38.86;  // 已去掉参考视频 11~20 秒的金色光带段；后面加了一串祝福语，公羊段为配合主角烟花慢速升空又整体后移 0.62s，循环时长相应加长
-  const BGM_START = 56;   // 背景音乐 bgm.mp3 固定从第 56 秒开始播放（开演起播、重播动画、播完循环，都回到这里）
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -1884,9 +1883,11 @@
 
   function replayAll() {
     resetShow(true);
-    // 动画从头重播时，背景音乐也回到 mp3 的第 56 秒重新开始
-    seekBgmToStart();
-    tryPlayBgm();
+    const bgm = document.getElementById('bgm');
+    if (bgm) {
+      try { bgm.currentTime = 0; } catch (e) {}
+      tryPlayBgm();
+    }
   }
 
   function bindInteractions() {
@@ -1914,20 +1915,8 @@
     window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
   }
 
-  // 背景音乐：bgm.mp3 固定从第 56 秒开始播（开演起播、重播动画、播完循环都回到 56 秒），
-  // 复用生日页同款手机/微信兼容方案（音乐独立循环，不再与演出时间轴强行对齐）
-  let bgmWanted = false, bgmRetry = 0, bgmNeedSeek = false;
-  // 把音乐拨回起播点（第 56 秒）：能直接拨就拨；音频还没加载出元数据（时长未知）时先记个标记，
-  // 等 loadedmetadata 事件来了再拨，避免 currentTime 赋了也不生效
-  function seekBgmToStart() {
-    const bgm = document.getElementById('bgm');
-    if (!bgm) return;
-    if (bgm.readyState >= 1) {
-      try { bgm.currentTime = BGM_START; } catch (e) {}
-    } else {
-      bgmNeedSeek = true;
-    }
-  }
+  // 背景音乐：复用生日页同款手机/微信兼容方案（音乐独立循环，不再与演出时间轴强行对齐）
+  let bgmWanted = false, bgmRetry = 0;
   function tryPlayBgm() {
     const bgm = document.getElementById('bgm');
     if (!bgm || !bgm.paused) return;
@@ -1952,21 +1941,12 @@
   function setupBgm() {
     const bgm = document.getElementById('bgm');
     if (!bgm) return;
-    // 起播点就是第 56 秒：能拨先拨过去，还没元数据就等 loadedmetadata
-    seekBgmToStart();
-    bgm.addEventListener('loadedmetadata', function () {
-      if (bgmNeedSeek) { bgmNeedSeek = false; try { bgm.currentTime = BGM_START; } catch (e) {} }
-    });
     tryPlayBgm();
     document.addEventListener('WeixinJSBridgeReady', function () { playBgm(); }, false);
     ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (ev) {
       window.addEventListener(ev, playBgm, ev === 'touchstart' || ev === 'touchend' ? { passive: true } : undefined);
     });
-    bgm.addEventListener('ended', function () {
-      // 播完重新循环时回到第 56 秒继续，而不是从 0 秒重头放
-      try { bgm.currentTime = BGM_START; } catch (e) {}
-      tryPlayBgm();
-    });
+    bgm.addEventListener('ended', function () { bgm.currentTime = 0; tryPlayBgm(); });
     bgm.addEventListener('pause', function () {
       if (bgmWanted && !document.hidden && bgm.currentTime > 0.1) setTimeout(tryPlayBgm, 300);
     });
