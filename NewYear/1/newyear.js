@@ -1,7 +1,7 @@
 /* =========================================================
  * 2027 新年快乐 · 跨年烟花秀（纯 Canvas 2D，无外部依赖）
  * 画面构成：夜空 / 远山 / 城市灯火 / 江面倒影 / 烟花
- * 时间轴：静夜金火花 → 金色数字 3 2 1 → 「2027 新年快乐」→ 三只金色卡通盘角羊 →
+ * 时间轴：静夜金火花 → 金色数字 3 2 1 → 「2027 新年快乐」→ 三只金色光绘公羊 →
  *         快闪祝福语（2026落幕 … 凡是过往，皆为序章）→「烟火向星辰 / 所愿皆成真」→
  *         零星光点蓄势 → 跨年烟花齐放（已去掉参考视频 11~20 秒段落）
  * ========================================================= */
@@ -9,7 +9,8 @@
   'use strict';
 
   const TAU = Math.PI * 2;
-  const LOOP = 27.0;   // 已去掉参考视频 11~20 秒的金色光带段；后面加了一串快闪祝福语，循环时长相应加长 4.4s
+  const LOOP = 38.86;  // 已去掉参考视频 11~20 秒的金色光带段；后面加了一串祝福语，公羊段为配合主角烟花慢速升空又整体后移 0.62s，循环时长相应加长
+  const BGM_START = 56;   // 背景音乐 bgm.mp3 固定从第 56 秒开始播放（开演起播、重播动画、播完循环，都回到这里）
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -86,13 +87,15 @@
     // 快闪祝福语（2026落幕 / 2027登场 / 愿我们 …）：单行居中，放在“烟火向星辰”两行中间的高度
     L.cyLines = horizonY - H * (portrait ? 0.30 : 0.368);
 
-    // 三只金色卡通盘角羊（2027 丁未羊年）：位置、大小按参考视频 8.5~8.9s 量出来的比例
-    // 左边 0.20 金橙（较小）、中间 0.50 正金黄（最大最高）、右边 0.81 粉紫（较小，flip 镜像）
+    // 三只金色光绘公羊（2027 丁未羊年）：位置、大小按参考视频 8.5~8.9s 量出来的比例
+    // 左边 0.20 金橙（较小，朝右腾跃）、中间 0.50 正金黄（最大最高，朝右腾跃）、右边 0.81 粉紫（较小，朝左腾跃）
+    // 三只留在这里不动（不跳不飘不转），只是原地亮着展示腾跃的光绘造型
+    // size 是光绘点阵的“半高”基准（点阵坐标归一化到 [-1,1]），所以每只公羊实际高度 ≈ 2*size
     const sk = portrait ? Math.min(H * 0.10, W * 0.20) : Math.min(H * 0.165, W * 0.10);
-    L.sheeps = [
-      { x: W * (portrait ? 0.22 : 0.20), y: horizonY - H * (portrait ? 0.30 : 0.322), size: sk * 0.76, flip: false },
-      { x: W * 0.50, y: horizonY - H * (portrait ? 0.38 : 0.402), size: sk * 1.0, flip: false },
-      { x: W * (portrait ? 0.78 : 0.81), y: horizonY - H * (portrait ? 0.32 : 0.338), size: sk * 0.78, flip: true }
+    L.goats = [
+      { x: W * (portrait ? 0.22 : 0.20), y: horizonY - H * (portrait ? 0.30 : 0.322), size: sk * 0.88 },
+      { x: W * 0.50, y: horizonY - H * (portrait ? 0.38 : 0.402), size: sk * 1.12 },
+      { x: W * (portrait ? 0.78 : 0.81), y: horizonY - H * (portrait ? 0.32 : 0.338), size: sk * 0.90 }
     ];
 
   }
@@ -335,7 +338,7 @@
     ctx.fill();
   }
 
-  // 十字星芒（只在字形/卡通羊里用，调用方已经开着 lighter 合成模式，这里不再重复 save/restore，省性能）
+  // 十字星芒（只在字形/光绘公羊里用，调用方已经开着 lighter 合成模式，这里不再重复 save/restore，省性能）
   function glint(x, y, size, a, col) {
     if (a <= 0.01) return;
     const c = col || [255, 228, 170];
@@ -445,7 +448,7 @@
       ctx.fillRect(s.x + wob - ww / 2, ry, ww, Math.max(1.2, ww * 1.4));
     }
 
-    // 3) 金色文字 / 卡通羊的倒影
+    // 3) 金色文字 / 光绘公羊的倒影
     for (let s = 0; s < shapes.length; s++) {
       const sh = shapes[s];
       const age = showT - sh.createT;
@@ -456,9 +459,9 @@
       if (aG <= 0.02) continue;
       const width = Math.max(sh.halfW * 2.0, W * 0.06);
       const cols = Math.max(6, Math.round(width / (W * 0.045)));
-      // 卡通羊会缓缓向右飘，倒影跟着一起移动
+      // 光绘公羊会缓缓向右飘，倒影跟着一起移动
       const sdx = sh.driftX ? sh.driftX * age : 0;
-      const gc = sh.kind === 'sheep' ? sh.cols[0] : [255, 205, 115];
+      const gc = sh.kind === 'goat' ? sh.cols[0] : [255, 205, 115];
       for (let c = 0; c < cols; c++) {
         const fx = sh.cx + sdx - width / 2 + (c + 0.5) / cols * width;
         for (let j = 0; j < 9; j++) {
@@ -716,28 +719,34 @@
 
   function rocketPos(r) {
     const p = clamp(r.t / r.dur, 0, 1);
-    const e = Math.pow(p, 0.82);
+    // pw 是上升的缓动指数：普通火箭 1.06（接近匀速、略微越升越快）；主角火箭 1.28（点火后慢慢窜起、越升越快）
+    const e = Math.pow(p, r.pw || 1.06);
     const wob = Math.sin(p * 11 + r.wob) * r.wobAmp * Math.sin(Math.PI * p);
     return [r.sx + (r.tx - r.sx) * e + wob, r.sy + (r.ty - r.sy) * e - Math.sin(Math.PI * p) * r.curve];
   }
 
   function spawnRocket(tx, ty, opts, lb) {
-    const col = (opts.cols && opts.cols[0]) || opts.col || P.gold;
+    // hero 主角火箭（会变成公羊的那三枚）统一用最亮的金色，升空时更醒目；普通火箭还用自己烟花的颜色
+    const col = opts.hero ? P.gold : ((opts.cols && opts.cols[0]) || opts.col || P.gold);
     const sx = tx + rnd(-0.045, 0.045) * W;
     const sy = horizonY + rnd(-2, 4);
-    const dur = Math.max(0.2, (lb || 0.5) * 0.98);
+    // 升空时长直接等于提前量 lb：触发时刻是 t - lb，飞满 lb 正好在爆炸时刻 t 炸开，
+    // 不再乘 0.98，这样“升空过程”的时长就严格等于 lb（buildSchedule 里已保证 lb 至少 1.02 秒）
+    const dur = Math.max(0.2, lb || 0.5);
     rockets.push({
       sx: sx, sy: sy, x: sx, y: sy, tx: tx, ty: ty, t: 0, dur: dur,
       curve: rnd(-0.025, 0.025) * W, col: col, opts: opts, acc: 0,
-      wob: rnd(0, TAU), wobAmp: rnd(5, 15) * VS
+      wob: rnd(0, TAU), wobAmp: rnd(5, 15) * VS * (opts.hero ? 1.25 : 1),   // hero 的摆动幅度略大一点，上升轨迹有一点点自然的弧度
+      pw: opts.hero ? 1.28 : 1.06   // 上升节奏：略微加速，越升越快一点，更像真的火箭
     });
     // 发射瞬间：岸边一小撮被点燃的金色火花 + 一小团闪光，让“升起”有明确的起点
-    for (let k = 0; k < 5; k++) {
+    // （hero 主角烟花的发射火花略多一点，点火闪光也稍亮，和普通小火箭区分开）
+    for (let k = 0; k < (opts.hero ? 8 : 5); k++) {
       addSpark(sx + rnd(-4, 4) * VS, horizonY + rnd(-3, 1) * VS,
-        rnd(-26, 26) * VS, rnd(-48, -14) * VS, rnd(0.22, 0.42), rnd(0.6, 1.0) * VS,
+        rnd(-26, 26) * VS, rnd(-48, -14) * VS, rnd(0.22, 0.42), rnd(0.6, 1.0) * VS * (opts.hero ? 1.12 : 1),
         Math.random() < 0.5 ? P.gold : P.warm, { grav: 0.06 * H, drag: 1.8, tw: 9 });
     }
-    addFlash(sx, horizonY, 20 * VS, P.warm, 0.26, 0.2);
+    addFlash(sx, horizonY, (opts.hero ? 26 : 20) * VS, P.warm, opts.hero ? 0.34 : 0.26, 0.2);
     addRefl(sx, col, 0.22, W * 0.03, waterH * 0.32, dur + 0.9);
   }
 
@@ -749,10 +758,12 @@
       r.x = pos[0]; r.y = pos[1];
       r.acc += dt;
       // 上升途中不停往下掉火星（真实烟花的火箭尾部就是一条散落的金色火星流，带短拖尾）
-      if (r.acc >= 0.012) {
+      // hero 主角火箭掉得稍密一点、火星略大，升空轨迹更醒目（只是略加强，整体仍和普通火箭一个画风）
+      const hero = !!r.opts.hero;
+      if (r.acc >= (hero ? 0.008 : 0.012)) {
         r.acc = 0;
         addSpark(r.x + rnd(-1.2, 1.2) * VS, r.y + rnd(0, 3) * VS,
-          rnd(-10, 10) * VS, rnd(18, 44) * VS, rnd(0.26, 0.55), rnd(0.6, 1.1) * VS,
+          rnd(-13, 13) * VS, rnd(18, 44) * VS, rnd(0.26, 0.55), rnd(0.6, 1.1) * VS * (hero ? 1.12 : 1),
           Math.random() < 0.5 ? P.gold : (Math.random() < 0.5 ? P.warm : P.orange),
           { grav: 0.04 * H, drag: 1.9, tw: 6, trail: 0.05 });
       }
@@ -771,25 +782,18 @@
     for (let i = 0; i < rockets.length; i++) {
       const r = rockets[i];
       const c = r.col;
+      const hk = r.opts.hero ? 1.35 : 1;   // 主角烟花的火箭只比普通火箭略粗一点点，画风保持一致，不再画成大光球
       const save = r.t;
-      // 尾迹：先画一条宽一点的淡色柔光带，再叠 4 段渐暗渐细的折线，越靠后越暗越细，
-      // 像一颗拖着长流星尾的上升烟花（比之前 3 段短尾更有升空的冲劲）
-      r.t = Math.max(0, save - r.dur * 0.28);
-      const tailP = rocketPos(r);
-      r.t = save;
-      ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.16)';
-      ctx.lineWidth = 6.5 * VS;
-      ctx.beginPath();
-      ctx.moveTo(tailP[0], tailP[1]);
-      ctx.lineTo(r.x, r.y);
-      ctx.stroke();
+      // 尾迹：只叠 4 段沿着飞行轨迹、渐暗渐细的折线（像一颗拖着流星尾的上升烟花）。
+      // 之前那层沿着“尾点到火箭头”直接拉直线的宽柔光带已经去掉：火箭轨迹是弯的，
+      // 直连的柔光带会歪在轨迹旁边，看起来像一根透明的直条，很不真实
       let px = r.x, py = r.y;
       for (let seg = 1; seg <= 4; seg++) {
         r.t = Math.max(0, save - r.dur * 0.07 * seg);
         const pp = rocketPos(r);
         const fade = 1 - seg / 5;
         ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (0.85 * fade).toFixed(3) + ')';
-        ctx.lineWidth = Math.max(0.8, 2.8 * VS * fade);
+        ctx.lineWidth = Math.max(0.8, 2.8 * VS * fade * hk);
         ctx.beginPath();
         ctx.moveTo(pp[0], pp[1]);
         ctx.lineTo(px, py);
@@ -797,10 +801,10 @@
         px = pp[0]; py = pp[1];
       }
       r.t = save;
-      // 头部：彩色小光晕 + 白热亮核
-      dot(r.x, r.y, 5.4 * VS, c, 0.3);
-      dot(r.x, r.y, 2.6 * VS, mixWhite(c, 0.5), 0.95);
-      dot(r.x, r.y, 1.3 * VS, [255, 252, 242], 1);
+      // 头部：彩色小光晕 + 白热亮核（真实烟花的火箭头就是一粒很小的白热点，不再额外加一圈大光晕）
+      dot(r.x, r.y, 5.4 * VS * hk, c, 0.3);
+      dot(r.x, r.y, 2.6 * VS * hk, mixWhite(c, 0.5), 0.95);
+      dot(r.x, r.y, 1.3 * VS * hk, [255, 252, 242], 1);
     }
     ctx.restore();
   }
@@ -934,6 +938,8 @@
       addFlash(x, y, radius * 0.16, [255, 250, 235], 0.32, 0.09);
       // 参考视频里看不到明确的圆形冲击波，只有环形烟花 ring 才画光圈，其余花型更贴近真实
       if (fw === 'ring') addRing(x, y, mainCol, radius * rnd(1.0, 1.1), rnd(0.36, 0.52), 0.14);
+      // 三朵“变公羊”的主角烟花（hero）额外加一圈金色冲击波，炸开的那一下比别的烟花更醒目
+      else if (o.hero) addRing(x, y, mainCol, radius * 1.2, 0.6, 0.5);
     }
 
     // 5) 江面倒影
@@ -952,7 +958,7 @@
   }
 
   /* =========================================================
-   * 七、金色粒子造型（数字 / 2027 新年 / 卡通盘角羊）
+   * 七、金色粒子造型（数字 / 2027 新年 / 光绘公羊）
    * ========================================================= */
   const shapes = [];
 
@@ -976,7 +982,7 @@
   function textUnits(s) {
     let u = 0;
     for (let i = 0; i < s.length; i++) {
-      if (s[i] === ' ') u += 0.2;                      // 空格（已减半）按 0.2 个字宽估算
+      if (s[i] === ' ') u += 0.12;                     // 空格（已缩到很小）按 0.12 个字宽估算
       else if (/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(s[i])) u += 1;
       else u += 0.58;
     }
@@ -985,7 +991,7 @@
 
   // 把一段文字画到离屏画布并采样成光点
   // strokeW > 0 时给文字再描一圈同色粗边（楷体笔画细，加粗后采样出来才饱满、看得清楚）
-  // spaceScale：文字里含空格时用的“空格宽度倍率”，比如 0.5 表示空格只占字体默认空格宽度的一半
+  // spaceScale：文字里含空格时用的“空格宽度倍率”，比如 0.28 表示空格只占字体默认空格宽度的 28%
   function sampleText(text, fontPx, fontFamily, stepFactor, maxN, strokeW, spaceScale) {
     const c = document.createElement('canvas');
     let g = c.getContext('2d');
@@ -1034,149 +1040,49 @@
     return samplePoints(c, step, maxN);
   }
 
-  // 画一只腾空飞跃的卡通盘角羊（2027 丁未羊年），再把白色像素采样成光点坐标。
-  // 造型要点：Q 版大圆头 + 两只大螺旋盘角（羊最醒目的标志，像两个“@”）
-  //          + 头顶三撮卷刘海 + 弯弯的月牙笑眼 + 两侧腮红 + 张嘴大笑
-  //          + 叶片状小耳朵 + 蓬松云朵波浪卷边的羊毛身体（内部半透明，采样后是“外亮内疏”的细碎闪点）
-  //          + 四条腾空的短腿和圆蹄 + 上翘的蓬松小尾巴
-  // 注意：这里只负责画“白色形状”，颜色由 drawShapes 里统一渲染成金色光点。
-  // flip=true 表示左右镜像（右边那只羊朝左飞，三只羊一起朝中间聚拢）
-  function sampleSheep(size, flip) {
-    const c = document.createElement('canvas');
-    const cw = Math.ceil(size * 3.5), ch = Math.ceil(size * 2.5);
-    c.width = cw; c.height = ch;
-    const g = c.getContext('2d');
-    g.translate(cw / 2, ch / 2);
-    if (flip) g.scale(-1, 1);   // 镜像：x 轴翻转
-    g.strokeStyle = '#fff';
-    g.fillStyle = '#fff';
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    const S = size;
-    const lw = Math.max(2, S * 0.06);   // 通用线宽（决定光点带有多粗）
+  // ---- 三只金色光绘公羊（2027 丁未羊年）：两张参考图采样出来的“金色光点阵” ----
+  // 之前手绘的卡通盘角羊已经整体去掉，换成两张参考图的效果：腾空飞跃的金色光绘公羊。
+  // 点阵是离线采样好、直接写死在下面两段字符串里的（运行时只解码，不加载任何图片）：
+  //   1) 先按亮度把外圈糊光滤掉，只留下发光的金色线条像素，再沿着线条均匀撒点 → 约 2150 个勾勒出光绘线条的金色光点；
+  //   2) 以整只羊外接框的中心为原点，把坐标归一化到 [-1, 1]；
+  //   3) 每个点的 x、y 各量化成 2 位 36 进制字符（0 ~ 1295 对应 -1 ~ 1），一个点 4 个字符，整只羊约 8.6KB 文本。
+  // GOAT_DATA_A：第一张参考图（朝右腾跃、头顶大卷角），给左、中两只公羊用；
+  // GOAT_DATA_B：第二张参考图（朝左腾跃、长弯角向后飘），给右边那只公羊用。
+  const GOAT_DATA_A = 'ka01p210n21bob1dmx1flc1hml1ho71hmd1jng1jou1jm41ln21lof1lpv1lli1nml1nnk1noy1nkc1plu1pmt1pns1poy1pkl1rlu1rmx1rnx1rpa1rkg1tli1tmn1tnq1tow1tpx1tl11vm01vn01vnz1vp41vq31vkl1xlk1xml1xnk1xoj1xpx1xkg1zle1zmd1znc1zob1zpt1zjh21l121m021n821o721pi21qi21kl23lm23mn23ns23oq23qe23k624l524mb24nk24oj24pz24jf26ki26lm26na26of26px26jb28ki28lw28n428oh28pn28qo28k42alb2an02aoh2aq52aj32ckg2cly2cob2cpg2cqw2cjy2elb2eob2epi2er22ejs2gkz2gob2gpc2gr72gjl2ikr2iof2ipe2ir72ijd2kkj2kol2kpj2krb2kjf2mke2mon2mpn2mr92mjh2olo2op02oqq2oio2qjs2qow2qpv2qrh2qjh2sof2spg2sr22sii2ujq2upe2ur42uig2wjn2wpe2wr72wim2xjq2xpg2xr42xia2zjd2zoy2zq12zrn2zim31jn31pp31rb31i633j533pe33qg33rv33iq35p435q735rr35ic37jo37q537rt37i639jb39px39rj39hz3biz3bpt3brf3bhp3dio3dpx3drh3dhj3fii3fpn3frd3fh93hi83hpi3hrj3hhb3jic3jpl3jrf3jhd3lig3lq13lrd3lh53ni63npi3nqs3ngy3phx3pmz3pqo3pgy3rhx3rn03rqs3rd03shl3sik3sqi3ss43shd3uic3un23uqo3ucx3whd3wic3wmt3wqd3ws43whh3yii3yq73yrv3yh240i240o340qu40gb42hh42o342qu42si42hb44kx44qi44s244gy46hz46oh46qy46gk48hj48oj48r248go4aht4aqe4ase4ah44ci84cqo4csm4ch54eou4er04egi4ght4gqo4grp4ggk4ii24iqs4irt4iss4ih04ki84kqq4krz4ksx4kgs4mhx4mqs4msa4mgb4nhn4nqg4ns84ngc4pht4pqo4ptp4pgk4rii4rr04rfx4thj4tqu4tfr4vhf4vqs4vft4xhl4xso4xfh4zhb4zqo4zts4zge51jy51sz51fn53hh53qb53ty53gc55jo55tw55fz57o357p257uc57g959nx59p059uc59fv5bjh5bon5bsq5bf85dhf5do75dpc5dug5dg35fnv5fow5fun5ffj5gnk5gon5gsq5geo5ih55inq5iso5ivi5ih95knv5ktb5keu5mj75ms65mvy5mfz5onk5otd5oef5qh25qna5qw45qf45shf5snk5se95uh45un05utb5ue35wh45wn45wsz5weq5yh95yn85ydc60f060mh60sx60ed62h562n262dg64fn64ml64wr64eh66mn66wz66eb68hh68n468dg6afg6amt6acn6bdz6bh56bn46bwb6bd06den6dmv6dqo6dc76fd66fh26fn86fbq6hcp6hdo6hmp6hpi6hby6jcx6jg76jn26job6jb16lc26ld26lh96lnq6loq6lax6nbw6ncz6nim6no16naa6pb96pc76ph06pnv6pow6pcp6rna6rol6r9u6tng6toq6th46vos6vhb6xpz6xhb6zh071wt71hd73x173pr74h776wd76pj78wr78pj7awl7apj7cpe7ehb7gh77ih77kwp7kpg7mp47ohb7qh47sp87svd7sio7uur7uvq7ulw7wul7wh47yly7yup7yhj7zp27zul7zls81ts81i283pa83ue83m085th85hf87m687t787hb89ou89sv89u289lu8bs28bt18bhd8dlu8ds28dt38dhf8flq8fs88ftj8fiq8hou8hth8his8jow8jhn8lly8l2r8nlo8nt98nim8pm48phf8rix8rou8rhp8sls8st78siz8uoo8uhp8wlk8wow8wht8ylo8yp28yi690lu90t590j592m492td92lb94oq94hv96l596ol96t796j998lm98p698i69akz9am09asz9aic9ckz9cm29ct39cis9ekr9els9esg9eii9gka9gl99gou9ght9ijh9iki9ilm9isc9iia9kk69klg9kp09kia9mk09ml99moq9mi49njn9nkv9non9nt59nix9pkv9poj9pt19piv9rkv9rol9rsz9rix9tkx9ton9tt19tiz9vkv9voo9vt79vjd9xkx9xoo9xt79xj99zka9zl99zs89zioa1joa1kna1ona1sxa1j3a3k2a3l1a3owa3iqa5joa5kna5ooa5t1a5jja7kia7ona7t1a7jja9kia9ona9t1a9jdabkcabosabt3abjnadkladowadt7adjuafolafsoafjnagklagp8agiqaikiaipaaiflakosakt5akosamt5amonaoszaoofaqsvaqh7aspcash4auowauh0awsuawofayt9ayseb0odb2t9b2oqb4odb6tdb6osb8o7batdbaolbbtsbbpabdo5bfs8bfodbhthbholbjnzblq1blo5bntlbnolbpo5brtqbroqbtnxbvtsbvojbxohbzo9c1o3c3nkc5pgc5nxc6thc6nzc8tqc8o3cau0caobccngcertcenxcgm2citycio5cknicmowcmmxcoofcomncqo1cqu4cqnocstwcsnmcuu2cus2cwnxcyn6czueczthd1n4d3mrd5u4d5nqd7mfd9tdd9mhdbu8dbmdddu8ddmddfu4dfm9dhu2dhm2djt5djlqdloldluidlmbdnu8dnm4dpt3dpl3drnkdrujdrnidtvkdtmxduutdum7dwohdwuldwm4dyo5dyp4dykie0mpe0nze0oye0uje0lqe2nae2o9e2p8e2uie2lwe4n6e4oye4q3e4une4m0e6nae6pee6u2e6kne8m7e8o7e8pve8uee8loeamveapleau2ealbecmjecppecu6ecl9eemjeepzeeueeelkegmlegq5eguleglueipteiuaeileekmjekqgekklemlsemq1emuaeml9enm7enqqenkneplmepqdepuaepl1erm0erqgerucerknetloetq7etuaetklevlqevqoevuievkzexmdextjexkgezloezqoezujezlbf1qif1uef1l9f3qdf3sqf3kzf5quf5htf7lyf7t5f7k6f9lkf9r9f9k2fbqmfbs8fbkpfdr6fduzfdqmffrlffkifhr2fhu2fhkpfirdfikcfkr6fku2fkqsfmtdfmkgforhfouifor6fqtjfqk4fsrdfsuxfsr6futyfuqyfwrxfwkefyrpfyjyg0rjg0jog2r9g2tqg2r7g4tsg4m0g6rxg6k2g8rrg8jngarjgajfgbrjgbhngdrlgdhngfrdgft1gfj3ghrlghugghj7gjrlgjxigjjdglrlglxcgliognlmgns2gnxognizgplsgps8gpxmgpiogrl3grs6grxegr9ygtj1gtrngtungtxmgt9wgvixgvrpgvwngvy1gvi6gxjygxt3gxx6gx9mgzikgzrrgzwbgzy5gzgyh1ioh1s4h1wph1y9h1geh3ieh3s6h3whh3ydh3gch5i0h5rph5tnh5y3h599h6h2h6i0h6s2h6u8h6y9h6fgh8goh8hnh8rhh8soh8w9h8ynh8flhagmhahlharnhasohaw2ha8shcfahcgohchnhcs1hcvbhcy9hceoheg1heh0heiiheskhey1he8thgfhhggghghfhgskhgxihg8ohif8hig7hih5hirhhisxhiyjhie7hkfhhkgghkhfhkj9hksahkvghk6mhmenhmflhmgkhmhjhmj1hmsmhmx4hm88hoefhofghogehohdhoichos1houzhoynhodthqeshqfrhqgqhqhphqiqhqsehqybhq88hse5hsf4hsg3hsh2hsi0hsrfhssxhsyfhs8chuebhufahugmhuhlhuikhuskhuybhu8ahwe3hwf2hwgyhwhxhwrxhwughwyhhw88hydxhyewhyhhhyrjhyuihyyfhy84i0dmi0eli0rbi0sqi0y3i07xi1dei1edi1rni1u0i1y7i17yi3dci3ebi3s2i3u2i3y9i37yi5d8i5e7i5rdi5thi5xsi57hi7cxi7dvi7fni7sei7xci7ydi78mi9dci9ebi9rri9sui9xqi97fibcpibdoibeuibs2ibt7ibxkib79id95iddaideoidrzidt9idxkid7bifcbifdaifejifhdifsuifxeif75ihc9ihdaihedihfcihrtiht7ihxzih7pijcpijdoijeoijfxijsoijxzij8eilcnildmileoilfrils2ilxuil8cinchindginehinfrins2inx2in79ipbyipcxipe7ipf6iprzipx6ip7firc2ird0ire5irf4irrxirxwir7nitc5itd4ite7itf6its2ity5it7piuc2iud0iudziuf2iux2iu75iw8miwcfiwdeiwfaiwvmiw6wiy8kiycdiydsiyrniy69j07jj0bsj0crj0osj0xoj079j2bej2cjj2gsj2xoj27dj4boj4cnj4hvj4uvj46qj68gj6c7j6ewj6tnj66mj87lj8boj8cnj8qoj86kja7tjabmjacnjaquja6kjc88jcbujch0jcxajc72je8vjechjej3jexgje75jgaxjgcjjgqijgxqjg8ajibyjiixjixiji77jk8xjkc0jkizjk2njm7vjmbmjmfajmxgjm7fjobgjochjox4jo77jpa0jpc0jpx8jp7bjr9wjrbwjrugjr6kjt8ijtb5jtc4jt6ejv8gjvbgjvu6jv6sjx8ijxbbjxm7jxxcjx7jjz9yjzbmjzu2jz6ck18ek1b5k1nek1x6k17dk38xk3b1k3c2k3tsk34sk57pk59hk5b5k5nek5x4k57hk791k7a8k7bmk7tuk76kk97vk99hk9b1k9kak9w9k96ikb7rkb97kbatkbbskbtlkb4bkd7jkd91kda0kdbokdt7kd43kf79kf91kfalkfbmkftdkf41kh7jkh97khatkhfhkhthkh3xki7bki8ikiaxkinikitjki6ekk7pkk8vkkavkknikkthkk3skm7hkm8okmackmbikmsqkmw2km6kko7xko91koazkonukotdko6ckq7pkq8tkqaxkqnvkqt9kq6iks7rks8sksb5kss4kstdks3aku7dku8gkuatkunqkusuku2xkw75kw8ikwaxkwnukwsvkw6kky8akyb9kynukysokywtky75l0azl0jsl0pil0t1l06wl2anl2fcl2ool2sxl26ul4ajl4fal4o9l4sml4wtl48xl6azl6nvl6s8l6vol679l8all8gcl8p6l8skl8wnl87rla8qlaazlanzlarxlavbla77lc86lcaelcfalcohlcs1lcvelc7dld8cldapldo7ldr9ldseldwlld7plfaplfollfrjlfuxlf6slha8lho3lhp2lhr0lhs2lhwllh8kljarljojljprljrrljwflj7pllagllobllpallrpllv9ll7xln8xlno3lnp6lnqilnrhlnv9ln7plp8olpb3lpp2lpq1lpr0lps1lpwllp8ilrbmlroylrpxlrqwlrutlr7vltalltowltpvltqultuplt7hlvlulvpalvq9lvr7lvv5lvaglxp2lxq1lxr0lxuzlxaelzoulzptlzqslzuxlzagm1ohm1pgm1qem1urm1agm3ojm3pim3qym32rm5o5m5pam5wbm5b3m6p2m6wbm6azm8ojm8urm8ahmao7map8maaemcnvmcowmc9wmeaxmeo7mew0meajmgi8mgj7mgnzmgoymga6mihpmij5min8mio7mivwmianmkismkjqmkn8mko7mkvwmkapmmiemmjsmmmtmmnsmmoqmmaemogwmojqmokpmompmonomoonmoaamqgomqjlmqkjmqlimqmhmqnmmqolmqa6msgomsjnmsklmslkmsmzmso3msvomsahmuiqmujqmukpmumrmunvmutwmua4mwgimwm2mwnmmwtnmwvymwb5mylomynqmytqmyw0myaxn0mzn0nxn0v5n0a8n1frn1n0n1o3n1v9n1agn3hbn3ncn3tdn3vdn3atn5mfn5nin5t7n5v7n5aln7lyn7non7tjn7vmn7b5n9mxn9sxn9v3n9ajnbg7nbnanbsxnbv1nbavndg9ndmrndnxnduzndaxnflynfnanft9nfahnhgsnhn0nht1nhv7nhb9njmvnjsxnja6nlbinlmpnlt1nlalnnfvnnmznntpnnavnpfxnpn0npupnpb7nrgbnrn2nrunnrbbntg9ntn6ntajnuflnulsnusqnuajnwbqnwlgnwsonwalnyfgnyl5nysunyapo0fto0m6o0tno0beo2k8o2mro2uco2cjo4k4o4sqo4aco6fjo6k2o6tbo6ajo8fjo8lbo8suo8u2o8bwoaivoajwoamfoatboabcocfpocj3ocm7oct7ocaeoefcoeluoet1oe9bogbwoglwogt7ogaaoifgoisgoitfoibiokhnokt5okapomfnomssomtsomfjoosuooaaopfeopsooptnopfaorseortdorfcotsmota8ovfaovsmovacoxfaoxskoxagozfgozsvozdgp1gbp1aap3f8p3t5p3eqp5hfp5ajp7h7p7anp9fgp9aepbfapba4pdf0pda0pfespfsipfelphhdpheopj8mpkespk9upmf0pma2pofapoefpq7vpselps9wpuf2pub7pw9opyenpyebq088q2ejq2biq4h5q4e3q695q8e5q89lqaeoqa9sqcefqc9jqdebqd93qfdvqf7jqh93qhdsqh6qqj7rqj93qjdsqj6gql7fql8tqld6qlh0ql6uqn7tqn8tqndmqngwqn6oqp7nqp8mqp9yqpgbqp69qr7tqr8sqrdiqrh0qr77qt86qt95qtdtqt5vqv7fqv8eqvd8qvh0qv6aqx7yqx97qxdoqx5hqz6gqz7fqz8eqzdcqzgyqz63r172r186r1d8r1gsr15zr36yr37yr3dcr3gqr35xr56yr593r5dir55cr76ir795r7dcr75er88xr8d4r84mra8srad2ra4wrc8trcd6rc4ureclregbre8krgd8rg5crictrigoric0rkd6rk8armcjrmgirm8eroclrogcro8krqchrqgbrq88rscbrsfzrs80ruc4ruftru7nrwb9rwfcrwgbrw7xryazryc5ryg1ry7fs0aes0bss0fts06ws17vs1b1s1c0s1g3s17hs38ss3b3s3f0s3gbs37ls58qs5aes5bcs5g1s57ns78ms79ms7als7fas76qs97ps98qs99os9ans9f8s96usb7vsb8vsb9usbdasbfxsb7dsd8csd9bsdessd3vsf7fsf8esff6sf6msh7pshf2sh6msj86sjfesj79slf2sl6ssnf0sn6sspeyspc9sreysrc2stenst6qsvcfsvewsvbkswe7sw6gsybusyelsybbt0ebt0b9t2e7t2cdt465t6cbt6e3t6bbt8dzt8cxta1ytcd2tc6itedctea4tg67tic2ti6etkcltk7ytmcltmbbtocttobotp6etrbwtr7nttc9ttb9tv63txbbtx6atzbqtzbbu17bu3bwu3beu56eu7bsu7b7u967ub61udbmudbbuf79uh61uj5tukbsukbeum6yuo65uq5nusb9usaxuu6suw5xuyequyb5v06mv25pv4bov4apv69ov85vva5lvcalvc6cvd5jvfaevf9yvh65vj5gvl5avnaavna0vp5gvr52vta8vt63vv5hvxacvx5xvz5cw14uw34uw54uw750w85gwa4qwe5rwg63wi5lwk4wwm4fwoacwo5rwq4bws91ws4fwu91wucfwu5pwwaaww4fwy8zwyalwy8ox0aax05cx29wx249x38xx343x58sx5aex55jx7a4x75ax99ux947xb93xb3xxd8oxd9wxd58xf9fxf4lxh93xh3xxj8mxj9oxj8ixl9mxl8ixn9jxn91xp8kxr27xt8xxt8gxv4wxw8zxw8ixy4uy095y08sy288y44oy638y88ey84lya49yc34ye2tyg4lyg49yi32yk84yk47ym2yyo4jyo3xyq30yr2pyt43yt34yv4fyv3oyx2vyz41yz3ez12xz341z33cz52xz73zz73iz930zb2lzd3kzd3azf30zh2nzj3mzj3czk30zm30zo32zq3ezs36zw';
+  const GOAT_DATA_B = 'eq1te72wdr30es30dn32ej32fg32du34eq34cl36dp36el36fg36cy37du37eq37fm37cj39dj39ef39ff39b33bc83bda3beb3bff3bgg3bbn3dcl3ddu3df73dg73db33fbz3fcy3fdy3ffx3fak3hbg3hch3hdf3hfz3hgv3hax3jc43jd03jg13jgz3jat3lc13lcx3lgb3lh83lax3mce3meo3mgq3mag3oc23odn3of13ogz3oa73qbr3qcy3qf73qgq3q9s3sbe3sce3sfm3sh33s9w3ube3ud03ugt3u9m3wba3wc63wgx3w9m3yba3ycg3ygz3y9j40b740c640gr40ht409y41bn41h6419d43ax43bv43h1439745at45cc45hk45ag47bn47hl47ak49c449hv499m4bes4bhv4bab4dbx4dif4dag4fbv4f8u4gai4ghe4g924ias4iht4i9b4kbm4k8w4mat4mht4m9b4obg4ojf4oaq4qi44qa14shn4s8q4uai4ujh4u9w4vh64vjl4v944xao4x894za14zic4z9f51e75188539z53hx5389559y55ej55if558s57ak57f357ie579j59dh59fo59kq599z5afo5ain5a8f5cas5cic5c895ea15egb5eme5e9f5gd05gif5g845ia55ihp5i7w5k9q5kgm5kmc5k9d5mcp5mir5m945oa15oir5o845q9z5qip5q825ra55rif5r7u5t9o5til5t7n5v945vc15vm55v885xa95xin5x7l5z9h5zh55zl35z7y619o61he61m1617y63ag63j0637u659o65ir65m8659b66hp66m3669268hp68m368956ahn6ajb6a7t6c9d6ciy6cm56c806e9s6ej66em56e806gb76gjd6g7h6i946iiu6ilq6i7t6k9h6kj96km16k8w6lhx6ljh6llz6l976nj86nlq6n7l6pi66pjw6plz6p946rif6rl56r7e6t996tip6tkw6tlt6t7y6vih6vk26vky6vlt6v8n6xip6xkb6xl76x7c6z9k6zjj6zkj6zlg6z8y70in70kb70lb707l729u72jw72kw72m5728q74ir74k974l5747j768q76ip76k776l3767f789278it78kj78lg788w7aj07akz7a7j7cad7ckb7c767e9b7ejd7ekh7e767f8o7fbx7fjf7fkb7fo47f8l7hbn7hcj7hju7hkq7h847j9d7jbz7jcv7jk27j747l8l7lba7lc67ld27lk77l7c7n8j7nb87nc47nd07nk97n7n7p8j7pb87pcg7pdc7p7r7r8s7rbc7rc87rd47r7n7t8w7tb87tce7tda7t7l7u9b7ubg7uie7u807was7wdd7w7t7yai7yds7y9480dc807a82d2826v84d2846t86d8866z886c89d0896t8b6i8ddd8dct8f6i8hcx8h788j5v8lcg8l688ncn8n708ocv8o788q5z8sc48s688ucc8u708wcc8w708ybe8yeu8y7r90bz907892ax925v94az94bv947j95bp9580975k9b599d5e9f579h9s9h7j9j6t9k6p9max9ob59qb19sas9uaz9wb59yb89zbca143a5b5a7b8a9bgab3qaebiag3lak3lam3jao3daqceaqbtas43avbeaxbgazbkb1brb339b73bb837bad4babvbcbrbe97bg3hbibvbibibk4sbm3fbn90bn3ubp8ubp3sbr6xbrc6br8nbt3hbv7tbvbzbv68bx74bx84bxc1bx6cbz78bz84bzc2bz63c17wc1c2c15vc27ac2bxc25gc470c43wc672c64xc8btc84ucabrca4fcc7ecc49ce76ceu4ce72cgc4cgbtch78cjc4cjbnclvkclbxcn7lcp7hcrt6crbzct8dcv7jcxc6cxbzcy7td0cad08dd2d6d28hd4fod48dd6ccd67ud8ced88hdacgdabmdcchdcbkddcgddbkdf7ldhbndh7ldjbrdjcndjbzdl7pdnc6dn7tdpc8dp7tdrccdr7udscgds8dducpdu8bdwcpdw9zdy7he0cae0zze0bre2rme289e4cle47te6cee67ne7cae77ne9cge97pebceeb7jedbvedcred7uefceefqoef7uehclehs1eh84ejd2ej7nelclelrcel80emcyemrvem82eod2eorveo9feqcyeqrkeq7rescresrges7jeucteulteu7cewclewdpewrzew7neycneyeyeyxcey84f0eqf0s3f07lf1dpf1f0f1s5f17jf3dsf3eof3fkf3rzf37cf5cvf5emf5gef5sgf57uf7eof7s6f77lf9edf9fdf9slf97tfbehfbsgfb7jfdehfdsefd7cffejffsrff7rfgrofgszfgbnfieyfisvfi7lfkeyfksnfk7efmeqfmrxfmtcfmd8fof9fosvfo7afqehfqfkfqt8fq7ffsesfsfofssvfs7efueqfufmfusvfu7tfveufvfsfvsrfvypfvelfxfgfxrvfxt6fxcvfzf1fzg9fznafzstfz7eg1e7g1fig1mrg1nyg1szg17hg3ewg3fxg3mzg3nvg3szg37hg5ejg5fig5kwg5mng5njg5ong5t8g595g7emg7fig7lmg7mig7neg7oag7srg772g9e6g9fbg9ldg9meg9nag9o6g9s1g9teg995gbf0gbfvgblogbmkgbnggbocgbs1gbtjgbdlgceygcg1gclegcmagcn6gco2gcoygct0gc78gedwgef9gegbgelogemkgenggeocgepjget8ge8bggehggfxggl5ggm3ggmzggnxggosggs3ggtjggclgieygigbgil1gilxgimtgio4gip0girzgitagi78gkesgkg5gkkogklkgkmggko0gkp2gkqigkt6gk76gmejgmg5gmk9gml5gmm1gmn2gmojgmplgmsrgm6tgocrgof9gogqgokqgolmgomkgonggoougoq1got6gob7gqf9gqgzgqksgqlogqmkgqnggqodgqpjgqsrgq6xgrdagrgogrjugrksgrlogrncgro8grplgrspgrtrgrcggtgigthegtk2gtkygtmkgtnygtpfgts3gttjgt7fgvf9gvh8gvjjgvkfgvldgvntgvp4gvs1gvtagv74gxf5gxh6gxi2gxjdgxk9gxl5gxnvgxoygxpugxsxgx6xgzcagzh3gzhzgziygzjugzkqgzmrgzojgzpjgzsngz6nh1c2h1gzh1hxh1iwh1jsh1kqh1nrh1p7h1qzh1sxh16th3c2h3h3h3hzh3iuh3jqh3kmh3nrh3p0h3q1h3srh36nh5bxh5h1h5i4h5j0h5jwh5kuh5onh5q0h5skh5uqh5bth6h6h6ich6j8h6k4h6mth6oyh6qih6snh66rh8bzh8hkh8ifh8jbh8k7h8n1h8p4h8q7h8rvh8t8h86xhabzhahphailhajhhakjhao4hapdhaqxhas8hatcha74hchkhcifhcjbhckmhcmxhcphhcr3hcsihctthcbghehzheiwhekjhemxheosheq0herthet6he6vhgbvhgjyhgmnhgowhgq7hgrohgt2hg6thibkhijohimehipdhiqfhirqhiszhi6thkbehkjohkmkhkpmhkqzhkrvhktchk6zhlbihljfhlmmhlpuhlr7hls6hltthl7lhnj0hnlxhnpmhnqihns5hntwhnb3hpiyhpmnhppqhpqohps6hp6ghrb5hriuhrmmhrpyhrt0hryxhrb3htithtpohtqkhttnhtb1hviahvlkhvqdhvthhv8fhxhahxjlhxqfhxtjhxaxhzi2hzj4hzqihztehz78i0bni0iwi0qki0tfi078i2bii2q1i2qxi272i4bci4q1i4qxi46ri6a9i6g3i6qmi6t0i67ai8b5i8qgi8s6i86xiaasiapoiaqviaskia70icavicqdicrxic6xieaqieqmiescie74ifaoifqiifsiif76ihasihqqih74ijaoijqkij6pilagilqsil74inasinqxin7eipbtipr9ipadirquir6ritabitq5itskit7yiukhiureiu84iwasiwrbiw7eiyakiyr1iy7cj0aij0r1j07aj2aej2r3j27ej4akj4r5j47hj6aqj6rgj68lj8mkj86tj9a7j9r9j97ajba9jbrejb7hjdadjdrgjd7pjfamjfrqjf90jhamjhrojh7pjjadjjrbjj7fjla9jlr3jl6kjn9yjniljnrkjn7wjoakjomijorqjo82jqaijqqfjqrrjq82jsaijsqzjs7eju9wjuijjurgju82jwazjwqvjw7njya3jymkjy6rk09mk0aik0rek082k2abk2rbk27wk4a5k4rek480k59yk5rgk58ok7qsk77wk99yk9rck982kb9ykbqukb6nkd9wkdr9kd88kfabkfrmkf9hkhqzkh8hkja1kjr1kj72kk9okkr1kk7ekmabkmrikm8wkokuko89kqa5kqrqkq9kkslzks6tku9jkuhakurqku9fkwcekw8hkya5kyreky9bkzaikzrqkz94l1adl1rcl194l3a9l3rgl397l5ael5rrl59dl7lel78ql99sl9qsl98qlb9olbqklb8lld9qldqxld92leadle86lg9qlgrelg9mlirvli9slkrvlk9mlmrklm9bloaklow3lo9wlqqolq9blsaklsrvls9jltkultqglt99lvkjlvqflv90lxa1lxlslxvqlx9qlzlelzx5lz9qm1kum1rxm19fm3jqm3rmm39bm5amm5qvm53wm79wm7l9m73om897m8dhm8m5m83jma4fma9qmajumarkma3smc4qmc9smcjjmcr3mc3jme4fme5ime9ymek2merrme3omg4omg5qmg9kmgedmgmemgrqmg3lmi55mi6ami9ymiitmimxmi39mk5emk6cmk9jmkakmklzmkrrmk3jmm5xmm8ymma1mmj0mmmzmm37mn4mmn6pmn9kmnaomnltmnn2mn3bmp6lmp7jmp9qmpb3mplvmpmzmptnmp4umr72mr82mr8ymr9ymrb3mrijmrmrmr30mt57mt7fmtadmti8mtmnmts8mt70mv80mvagmvfzmvm8mvn4mv34mx86mx95mxa5mxe0mxm8mxn4mx30mz8umz9qmzammze9mzmemzs1mz39n19dn1ain1d0n1men1nan134n29on2b5n2hkn2n1n2sgn27cn4dln4mmn4s1n430n6bgn6h8n6n6n6sln64bn8dwn8mnn8qin82unae0nal9nar3na2rnce2ncmtncp0ncuwnce6nemvnes8netpnedsnggonglengnjngt8ng36niebnildnipfnit4ni2ynjdynjkbnjnnnjt6nju2njuynj5anlfznln2nlsknltnnlujnlvhnldsnnn2nno4nntfnnubnnvdnn3lnpdlnpj0npnrnpt0nptwnpv4np34nrcnnrjhnrnxnrtenrubnrvjnr3lnte0ntj9ntntntt4ntu0ntvjnt39nv5knvdunvgxnvnxnvt4nvu2nvvonv3jnxcxnxemnxj8nxo4nxtjnxufnxvbnx30ny43nydpnyeqnyiynynxnythnyv4ny32o065o0dwo0euo0j6o0szo0w5o043o2dfo2efo2ino2oao22yo44do4dro4gbo4o0o4t8o43wo66to6e6o6ldo6rvo63lo87lo8e2o8i6o8o6o8tlo86roadloaemoag9oao6oatnoa4doccvoce6ocf1och6ocohoctuoc72odd8ode6odf1odhrodocodttod3jof7wofdjofejofhrofonofu0of36oh7aoh8dohdaohe9ohhkohojohtwohv2oh7joj8nojdrojemojhiojoroju8oj3dol7wolcjoldyoleuolh5olopoltlolv2ol7pon8lond8onebonf7ong3ono2onp7ontyonuuon49op89opceopdwopf3opg5opo8oppdopteopu9opv5op7hor8forclordnorf3orfzoroyorsportuoruqor3jos82os8yosclosdnosgkosowospsost6osu2osv0os4gou8qoubroucvoudwoulvoup7ouq3outfouubou3dow7low94owbpowcnowdpowelowolowpmowrqowtfowubow3hoy7joy90oy9woybtoyd0oye0oyewoylsoypboyquoysioytpoyuloy3mp08up09qp0aop0cjp0dpp0f1p0lxp0pdp0srp0ttp0upp03mp28up29qp2bcp2clp2e2p2oup2pwp2snp2tjp2unp23sp499p4a5p4bmp4chp4e9p4p9p4q5p4r1p4sxp4uup44dp69dp6a9p6bcp6c8p6e7p6p2p6pyp6qup6rxp6svp6vkp678p79yp7atp7btp7cpp7m5p7plp7qip7rep7sep7vbp76vp99qp9amp9bmp9chp9mtp9q3p9r3p9s1p9v7p96tpb9wpbaspbbrpbf3pbpupbqqpbrmpbu8pb66pd9zpdavpdbrpdm3pdpwpdqspdropdv9pd6npfaepfbapfc6pfpwpfqspfropfvjpf6tphakphbgphm7phqfphrbphvhph6lpjaepjbapjmcpjqxpjvhpj6pplakplbgplrgpl3qpm9ypmbmpmqopmvdpm6cpoakponnporkpovhpo65pqa1pqncpqqxpqrtpqyrpq6gpsmmpso0psr9pstjps41pu6cpumppunrpuriputwpu4qpw9jpwn4pwropwvmpw5xpy9opyn6pyohpyu4py4vq09bq0mvq0ntq0rxq0voq05qq19mq1njq1qzq1v9q143q35vq3n4q3ojq3vhq359q590q5nnq5onq5u4q54vq75rq7naq7ofq7pbq7u6q743q95oq9ntq9orq9pmq9qiq9vdq955qb92qbocqbp7qbqsqbubqb4fqd8jqdo8qdp4qdq0qdrcqdvoqd8bqfohqfpdqfqkqfusqf4uqg8jqgq9qgufqg40qi8dqiquqiupqi4xqkq3qkrqqkvsqk7yqmroqmvqqm7eqorgqovjqo51qqqsqqunqq43qs7nqssaqsvyqs70qurmquvoqu5oqvrtqvvoqv5qqxrzqxw3qx5qqzs8qz4br16pr1ser151r36ir3uwr34xr56er5s8r545r766r7s3r745r966r9sar945rb63rbscrb49rcrercvurc5oresare45rgrxrgw5rg5trivwri5qrkv7rk4brmserm41ros1rowbro5vrqw9rq5vrrw9rr61rtw9rt5xrvvzrv5vrxwdrxs8rz4bs1vjs14fs3w1s34xs5wgs54us6sts63ws86gs8w7s84qsa6tsawesa4qsc6vscwbsc4vse72sewmse57sgqbsg3lsi5asiqxsiwdsi4xsk6xsksxskwxsk59sl78slwmsl4qsn74snvqsn49sp70spvwsp4bsr6ksrt4sr3hst6kstt0st39sv5csvs1svx1sv5asxs1sxwxsx4dsz7fszw1sz40t06it0tat0x8t05gt2s3t2wzt247t47ct4vut432t65qt6s3t6w3t637t86it8t2t8wst837ta6ktatetaxata5qtc7ctctrtcxntc5xte7ftew7te30tf6itfsatfx7tf3oth6ith7fthvzth2utj65tj72tjtetjxatj3qtl6ltl7htlx1tl3otn6ntn7jtnxctn3dtp6ltp7htpxgtp3ftr6ptrsatrxmtr68tt76ttwbtt2ptu70tusitu2htw6ztwsktwyvtw6xtysityxpty2yu07au0sru0xgu02lu278u2t4u2xiu22ju47fu4thu4wgu437u6seu6uhu6xxu67eu8tcu8xvu8sgu9tcu9xmu939ubsxubupub28udspuduhudx3ud3duftcufwguf39uhtfuhwguh36ujtcujwduj1xult2ulunulwvul2nuntlunv2unyiun36uptwupwiupylup2cuqtnuquyuqyiuq1xustcusuluswxusyyus2yuutruuv0uuynuu24uwtnuwuuuwxguw26uy1pv01ev232v22wv42sv52wv71cvb1jvd1pvf1nvh1jvj2dvk1hvm1gvo18vs1avw20vz14w30zw70twb0xwd11we0vwg0vwi28wk0iwo0rwq0zws0twt0nwv0mwx0nwz0ex120x11tx31lx50rx724x716x80axa18xa0ixc1exc0pxe1lxe0xxg0cxi18xi0rxk0exm1axm14xn0zxp18xr0nxz';
 
-    // ---- 1) 身体：羊毛内部用半透明填充（alpha 143 > 采样阈值 130），采样后就是细细碎碎的闪点 ----
-    // 填充范围比外轮廓小一圈、亮度更低 → 形成“外轮廓亮、内部稀疏”的蓬松羊毛质感
-    const bx = -0.40 * S, by = 0.10 * S;
-    g.save();
-    g.fillStyle = 'rgba(255,255,255,0.53)';
-    g.beginPath();
-    g.ellipse(bx, by, 0.52 * S, 0.31 * S, 0, 0, TAU);
-    g.fill();
-    g.restore();
-    // 云朵波浪卷边：沿椭圆排一圈小圆弧，只画朝外的那半圈 → 形成连续的蓬松羊毛轮廓
-    g.lineWidth = lw * 0.95;
-    const bumps = 10;
-    for (let i = 0; i < bumps; i++) {
-      const a = (i / bumps) * TAU + 0.3;
-      const px = bx + Math.cos(a) * 0.58 * S;
-      const py = by + Math.sin(a) * 0.36 * S;
-      g.beginPath();
-      g.arc(px, py, 0.205 * S, a - 0.95, a + 0.95);
-      g.stroke();
+  // 把 36 进制压缩字符串还原成 [-1, 1] 的归一化坐标数组（页面加载时解码一次，存起来反复用）
+  function decodeGoatData(str) {
+    const out = [];
+    for (let i = 0; i + 3 < str.length; i += 4) {
+      // 前 2 位是 x，后 2 位是 y；647.5 = 1295 / 2，正好把 0~1295 映射回 -1~1
+      out.push({
+        x: parseInt(str.substr(i, 2), 36) / 647.5 - 1,
+        y: parseInt(str.substr(i + 2, 2), 36) / 647.5 - 1
+      });
     }
-    // 身体内部的几道小卷毛（让羊毛不是死板一片）
-    g.lineWidth = lw * 0.7;
-    const curls = [[-0.70, 0.02], [-0.40, -0.10], [-0.12, 0.10], [-0.52, 0.24], [-0.28, -0.18]];
-    for (let i = 0; i < curls.length; i++) {
-      g.beginPath();
-      g.arc(curls[i][0] * S, curls[i][1] * S, 0.085 * S, Math.PI * 0.15, Math.PI * 1.55);
-      g.stroke();
+    return out;
+  }
+  const GOAT_PTS_A = decodeGoatData(GOAT_DATA_A);
+  const GOAT_PTS_B = decodeGoatData(GOAT_DATA_B);
+
+  // 取出一只光绘公羊的光点阵（坐标已乘上 size，直接就是相对羊身中心的像素偏移）
+  // pose = 'A' 朝右腾跃 / 'B' 朝左腾跃；size 是“半高”基准，整只羊实际高度约 2*size
+  // 手机端粒子预算有限，等间隔抽稀到 850 个点，轮廓依然完整
+  function sampleGoat(size, pose) {
+    const src = pose === 'B' ? GOAT_PTS_B : GOAT_PTS_A;
+    const maxN = IS_MOBILE ? Math.min(850, src.length) : src.length;
+    const step = src.length / maxN;
+    const out = [];
+    for (let i = 0; i < maxN; i++) {
+      const p = src[Math.floor(i * step)];
+      out.push({ x: p.x * size, y: p.y * size });
     }
-
-    // ---- 2) 头部：大圆脑袋（只描边，脸部留空显得通透）----
-    const hx = 0.66 * S, hy = -0.20 * S, R = 0.45 * S;
-    g.lineWidth = lw * 1.15;
-    g.beginPath();
-    g.arc(hx, hy, R, 0, TAU);
-    g.stroke();
-
-    // ---- 3) 两只大螺旋盘角（羊最显眼的标志，像两个“@”）----
-    // 关键：每圈半径要拉开足够距离（1.65 圈 + 细一点的线），螺旋的缝隙才看得清，
-    // 否则圈太密会糊成两个实心圆，看起来就像小熊的圆耳朵了
-    g.lineWidth = lw * 0.92;
-    const horn = function (cx0, cy0, r0, dir) {
-      g.beginPath();
-      for (let t = 0; t <= 1.001; t += 0.03) {
-        const ang = -Math.PI * 0.5 + dir * t * TAU * 1.65;   // 螺旋角度：1.65 圈
-        const rr = r0 * (0.14 + 0.86 * t);                    // 半径由小到大
-        const px = cx0 + Math.cos(ang) * rr, py = cy0 + Math.sin(ang) * rr;
-        if (t === 0) g.moveTo(px, py); else g.lineTo(px, py);
-      }
-      g.stroke();
-    };
-    // 角根长在头顶两侧（和脑袋轮廓有重叠），不能悬空在头顶上方，否则看起来像小熊的圆耳朵
-    horn(hx - 0.34 * S, hy - 0.40 * S, 0.31 * S, 1);    // 左角
-    horn(hx + 0.34 * S, hy - 0.40 * S, 0.31 * S, -1);   // 右角
-
-    // ---- 4) 额头卷刘海：两角之间（略靠下，避开盘角）三撮小卷毛 ----
-    g.lineWidth = lw * 0.85;
-    for (let i = -1; i <= 1; i++) {
-      g.beginPath();
-      g.arc(hx + i * 0.12 * S, hy - R * 0.82, 0.072 * S, Math.PI * 1.03, Math.PI * 1.97);
-      g.stroke();
-    }
-
-    // ---- 5) 叶片状小耳朵（左右各一只，略微下垂）----
-    g.lineWidth = lw * 0.95;
-    const ear = function (sx, rot) {
-      g.save();
-      g.translate(hx + sx * (R + 0.02 * S), hy + 0.02 * S);
-      g.rotate(rot);
-      g.beginPath();
-      g.ellipse(sx * 0.15 * S, 0, 0.16 * S, 0.08 * S, 0, 0, TAU);
-      g.stroke();
-      g.restore();
-    };
-    ear(-1, -0.55);
-    ear(1, 0.55);
-
-    // ---- 6) 五官：月牙笑眼 + 腮红 + 张嘴大笑 + 小舌头 ----
-    g.lineWidth = lw * 0.95;
-    g.beginPath(); g.arc(hx - 0.17 * S, hy - 0.02 * S, 0.095 * S, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
-    g.beginPath(); g.arc(hx + 0.17 * S, hy - 0.02 * S, 0.095 * S, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
-    // 腮红（实心小圆点）
-    g.beginPath(); g.arc(hx - 0.29 * S, hy + 0.10 * S, 0.062 * S, 0, TAU); g.fill();
-    g.beginPath(); g.arc(hx + 0.29 * S, hy + 0.10 * S, 0.062 * S, 0, TAU); g.fill();
-    // 张嘴笑（D 形口腔）+ 小舌头
-    g.lineWidth = lw * 0.9;
-    g.beginPath();
-    g.arc(hx, hy + 0.10 * S, 0.13 * S, 0.08, Math.PI - 0.08);
-    g.stroke();
-    g.beginPath(); g.arc(hx, hy + 0.16 * S, 0.06 * S, 0, TAU); g.fill();
-
-    // ---- 7) 四条弯腿 + 小圆蹄：用带弧度的曲线代替直棍，前腿向前伸、后腿向后蹬，像真的在腾空飞跃 ----
-    g.lineWidth = lw * 1.85;
-    const leg = function (x1, y1, mx, my, x2, y2) {
-      g.beginPath();
-      g.moveTo(x1 * S, y1 * S);
-      g.quadraticCurveTo(mx * S, my * S, x2 * S, y2 * S);
-      g.stroke();
-      // 小蹄子（实心小圆，比腿略粗一点）
-      g.beginPath(); g.arc(x2 * S, y2 * S, 0.072 * S, 0, TAU); g.fill();
-    };
-    leg(0.06, 0.40, 0.28, 0.58, 0.46, 0.80);      // 前腿（近）：向前下方伸出
-    leg(-0.08, 0.44, 0.02, 0.66, 0.12, 0.92);     // 前腿（远）
-    leg(-0.82, 0.38, -1.00, 0.54, -1.14, 0.70);   // 后腿（近）：向后下方蹬出
-    leg(-0.62, 0.44, -0.74, 0.66, -0.80, 0.92);   // 后腿（远）
-
-    // ---- 8) 上翘的蓬松小尾巴 ----
-    const tx = -1.11 * S, ty = -0.25 * S;
-    g.lineWidth = lw * 0.85;
-    g.beginPath(); g.arc(tx, ty, 0.078 * S, 0, TAU); g.fill();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + 0.2;
-      g.beginPath();
-      g.arc(tx + Math.cos(a) * 0.105 * S, ty + Math.sin(a) * 0.105 * S, 0.09 * S, a + Math.PI * 0.45, a + Math.PI * 1.55);
-      g.stroke();
-    }
-
-    // 采样成光点：步长约 0.058 个 size，最多 720 个点
-    return samplePoints(c, Math.max(2, Math.round(size * 0.058)), 720);
+    return out;
   }
 
   // 把采样点变成“会聚拢 / 会散开”的粒子集合
-  // mode = 'center'：所有粒子从 (cx, cy) 周围一小团里聚出来（数字、卡通羊）
+  // mode = 'center'：所有粒子从 (cx, cy) 周围一小团里聚出来（数字、光绘公羊）
   // mode = 'local' ：每颗粒子在自己目标位置附近闪出来再聚到位（文字 2027 / 新年快乐，原地聚成字不拖长尾巴）
   // transOpts: { rad 初始散布半径, delaySpread 出现先后随机差, dur 聚拢用时 }
   // meta.xrDelay：按 x 从左到右再加一段延迟（「新年快乐」就是靠它一个字一个字写出来）
@@ -1192,24 +1098,57 @@
     const spanX = Math.max(1, maxX - minX);
     const cols = meta.cols || [P.gold, P.amber, P.warm];
     const sizeMul = meta.sizeMul || 1;
+    const fx = meta.fx || '';   // 展开特效（快闪祝福语每句不一样）：落雨 / 升起 / 合拢 / 绽放 / 闪现 / 旋涡 / 卷轴 / 斜扫，空 = 原来的原地聚拢
     const pts = [];
     const jit = meta.jitter || 0;   // 采样点随机抖动（打破规则网格，让粒子看起来是自然散落的星火而不是点阵）
+    const xrDelay = meta.xrDelay || 0;
     for (let i = 0; i < local.length; i++) {
       const l = local[i];
       const tx = cx + l.x + (jit ? rnd(-jit, jit) : 0);
       const ty = cy + l.y + (jit ? rnd(-jit, jit) : 0);
       const xr = (l.x - minX) / spanX;
-      const rad = transOpts.rad || 40;
-      const ang = Math.random() * TAU;
-      const rr = Math.sqrt(Math.random()) * rad;
-      // 原地聚拢：起点就在目标点周围；从中心聚拢：所有粒子从形状中心附近出发
-      const bx = mode === 'local' ? tx : cx, by = mode === 'local' ? ty : cy;
-      const sx = bx + Math.cos(ang) * rr;
-      const sy = by + Math.sin(ang) * rr;
-      const delay = Math.random() * (transOpts.delaySpread || 0.3) + (meta.xrDelay || 0) * xr;
+      const delayBase = Math.random() * (transOpts.delaySpread || 0.3);
+      let sx, sy, delay;
+      let pol = null;   // 旋涡特效专用：记下每颗粒子的极坐标起点，绘制时按极坐标插值就能走出螺旋线
+      if (fx === 'rain') {          // 落雨：从画面上方竖直砸下来（像流星雨，适合「落幕」）
+        sx = tx + rnd(-14, 14) * VS; sy = ty - H * 0.42; delay = delayBase + xrDelay * xr;
+      } else if (fx === 'rise') {   // 升起：从下方（江岸方向）涌上来（适合「登场」）
+        sx = tx + rnd(-12, 12) * VS; sy = ty + H * 0.36; delay = delayBase + xrDelay * xr;
+      } else if (fx === 'sides') {  // 合拢：左半边从屏幕左边、右半边从屏幕右边水平飞进来
+        const dir = tx >= cx ? 1 : -1;
+        sx = tx + dir * W * (0.34 + rnd(0, 0.12)); sy = ty + rnd(-18, 18) * VS; delay = delayBase + xrDelay * xr;
+      } else if (fx === 'star') {   // 绽放：所有粒子从文字中心向四周炸开（带一点回弹，像一朵烟花炸成字）
+        const ang = Math.atan2(ty - cy, tx - cx), d = Math.hypot(tx - cx, ty - cy);
+        sx = cx + Math.cos(ang) * d * 0.05; sy = cy + Math.sin(ang) * d * 0.05; delay = delayBase;
+      } else if (fx === 'pop') {    // 闪现：原地出现，靠“从小到大弹一下”冒出来
+        sx = tx; sy = ty; delay = delayBase;
+      } else if (fx === 'scroll') { // 卷轴：从正中间一条竖线向左右两侧刷开（越靠外的粒子越晚出发）
+        sx = cx + (tx - cx) * 0.05; sy = ty + rnd(-3, 3) * VS;
+        delay = Math.abs(xr - 0.5) * 0.24 + delayBase * 0.3;
+      } else if (fx === 'diag') {   // 斜扫：从左上往右下斜着扫进来（每颗粒子出发距离随机错开一点，免得挤成一条实心白带）
+        const k = rnd(0.72, 1.38);
+        sx = tx - W * 0.28 * k; sy = ty - H * 0.20 * k; delay = delayBase + xrDelay * xr;
+      } else if (fx === 'vortex') { // 旋涡：起点在目标外侧多转 85°~140° 的地方，绕着文字中心螺旋卷入
+        const a1 = Math.atan2(ty - cy, tx - cx);
+        const r1 = Math.hypot(tx - cx, ty - cy);
+        const da = rnd(1.5, 2.45);
+        const r0 = r1 + Math.min(W, H) * 0.22 + rnd(0, 60) * VS;
+        sx = cx + Math.cos(a1 + da) * r0; sy = cy + Math.sin(a1 + da) * r0;
+        delay = delayBase + xrDelay * xr;
+        pol = { a1: a1, da: da, r0: r0, r1: r1 };
+      } else {
+        const rad = transOpts.rad || 40;
+        const ang = Math.random() * TAU;
+        const rr = Math.sqrt(Math.random()) * rad;
+        // 原地聚拢：起点就在目标点周围；从中心聚拢：所有粒子从形状中心附近出发
+        const bx = mode === 'local' ? tx : cx, by = mode === 'local' ? ty : cy;
+        sx = bx + Math.cos(ang) * rr;
+        sy = by + Math.sin(ang) * rr;
+        delay = delayBase + xrDelay * xr;
+      }
       const dur = transOpts.dur ? rnd(transOpts.dur * 0.78, transOpts.dur) : rnd(0.42, 0.66);
       const coreRate = meta.coreRate !== undefined ? meta.coreRate : 1;   // 白热亮心的比例（文字调低一点，笔画不会糊成白色）
-      pts.push({
+      const pt = {
         tx: tx, ty: ty, sx: sx, sy: sy, delay: delay, dur: dur,
         size: rnd(1.35, 2.35) * VS * sizeMul,
         ph: Math.random() * TAU, spd: rnd(2.2, 4.4),
@@ -1217,18 +1156,28 @@
         core: Math.random() < coreRate,
         big: Math.random() < (meta.bigRate || 0.08),
         ci: (Math.random() * cols.length) | 0
-      });
+      };
+      if (pol) { pt.a1 = pol.a1; pt.da = pol.da; pt.r0 = pol.r0; pt.r1 = pol.r1; }
+      pts.push(pt);
     }
     return {
       pts: pts, cx: cx, cy: cy, halfW: (maxX - minX) / 2, halfH: (maxY - minY) / 2,
       appear: meta.appear || 0.8, hold: meta.hold || 1, fade: meta.fade || 0.8,
-      cols: cols, arc: meta.arc || 0, createT: 0, kind: meta.kind || '',
-      driftX: meta.driftX || 0, bobAmp: meta.bobAmp || 0, bobFreq: meta.bobFreq || 2.3, bobPh: Math.random() * TAU,
-      // 跳跃参数：hop 跳起高度(px)、hopFreq 每秒跳几次、hopPh 起始相位、tiltAmp 起跳/下落时身体仰俯角、squash 滞空拉伸 / 落地压扁幅度
-      hop: meta.hop || 0, hopFreq: meta.hopFreq || 2, hopPh: meta.hopPh || 0,
-      tiltAmp: meta.tiltAmp || 0, squash: meta.squash || 0,
+      cols: cols, arc: meta.arc || 0, createT: 0, kind: meta.kind || '', fx: fx,
+      driftX: meta.driftX || 0,   // 整体向右漂移速度（公羊是静止的，这个值是 0；保留字段给倒影/谢幕位置用）
       glowA: meta.glowA !== undefined ? meta.glowA : 1   // 粒子外层柔光的强弱（数字调暗一点，颜色才保持金黄不发白）
     };
+  }
+
+  // 快闪短句“展开特效”的飞天缓动：同样的 0→1 飞行进度，不同特效的节奏不一样
+  function easeFx(fx, pr) {
+    if (fx === 'rain') return pr * pr;                      // 落雨：越落越快（像被吸下去）
+    if (fx === 'star' || fx === 'pop') {                    // 绽放 / 闪现：冲过头一点点再回弹一下
+      const s = 1.35, q = pr - 1;
+      return 1 + (s + 1) * q * q * q + s * q * q;
+    }
+    if (fx === 'vortex') return 1 - Math.pow(1 - pr, 2.4); // 旋涡：一进来很快，快到位时慢下来
+    return 1 - Math.pow(1 - pr, 3);                         // 其余特效：先快后慢稳稳冲到位
   }
 
   function createShape(def) {
@@ -1282,7 +1231,7 @@
         '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.035, 2000, L.fsWish * 0.012);
       const cx = W * 0.5, cy = def.line === 0 ? L.cyWish1 : L.cyWish2;
       shape = buildShapeObj(local, cx, cy, 'local', { rad: Math.min(W, H) * 0.035, delaySpread: 0.06, dur: 0.28 }, {
-        xrDelay: 0.5, appear: 0.85, hold: 1.15, fade: 0.4, sizeMul: 0.64, bigRate: 0.12, kind: 'wish',
+        xrDelay: 0.5, appear: 0.95, hold: 1.45, fade: 0.45, sizeMul: 0.64, bigRate: 0.12, kind: 'wish',
         glowA: 0.62, coreRate: 0.25, jitter: Math.max(1.0, L.fsWish * 0.035 * 0.3),
         cols: [P.gold, P.amber, P.orange]
       });
@@ -1304,37 +1253,58 @@
       const local = [];
       for (let ri = 0; ri < rows.length; ri++) {
         const pts = sampleText(rows[ri], fs,
-          '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.035, 1500, fs * 0.012, 0.5);
+          '"STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","PingFang SC",serif', 0.035, 1500, fs * 0.012, 0.28);
         const yoff = (ri - (rows.length - 1) / 2) * lineH;
         for (let k = 0; k < pts.length; k++) {
           local.push({ x: pts[k].x, y: pts[k].y + yoff });
         }
       }
-      shape = buildShapeObj(local, W * 0.5, L.cyLines, 'local', { rad: Math.min(W, H) * 0.028, delaySpread: 0.04, dur: 0.2 }, {
-        xrDelay: 0.16, appear: 0.3, hold: 0.24, fade: 0.16, sizeMul: 0.64, bigRate: 0.1, kind: 'line',
+      // 长句（「凡是过往 / 皆为序章」两行共 8 个字）采样点远比其他句多，飞到一半容易叠成一大片白，
+      // 统一抽稀到最多 1600 个点（短句本来就不到 1600，不受影响）
+      if (local.length > 1600) { shuffle(local); local.length = 1600; }
+      // 每句快闪祝福语换一种“展开特效”（def.fx，见 buildShapeObj / easeFx / drawShapes）：
+      // 落雨(rain) → 升起(rise) → 两侧合拢(sides) → 中心绽放(star) → 原地闪现(pop) → 旋涡卷入(vortex) → 卷轴展开(scroll) → 斜向扫入(diag)
+      // 整体节奏不变（起笔约 0.95s、停留 0.75s、飘散 0.45s、句间隔 1.75s），只是粒子“怎么飞到位”各不相同。
+      // 每种特效的“粒子飞入用时 / 随机先后 / 从左到右的错开量”按飞行距离微调，保证 0.95s 内全部到位
+      const fx = def.fx || 'sweep';
+      const FX = {
+        rain:   { dur: 0.50, delaySpread: 0.08, xrDelay: 0.34 },
+        rise:   { dur: 0.50, delaySpread: 0.08, xrDelay: 0.34 },
+        sides:  { dur: 0.50, delaySpread: 0.18, xrDelay: 0.22 },
+        star:   { dur: 0.56, delaySpread: 0.06, xrDelay: 0 },
+        pop:    { dur: 0.32, delaySpread: 0.45, xrDelay: 0 },
+        vortex: { dur: 0.56, delaySpread: 0.08, xrDelay: 0.26 },
+        scroll: { dur: 0.50, delaySpread: 0.06, xrDelay: 0 },
+        diag:   { dur: 0.48, delaySpread: 0.14, xrDelay: 0.28 },
+        sweep:  { dur: 0.28, delaySpread: 0.06, xrDelay: 0.50 }   // 兜底：原来的“从左到右快速写出”
+      };
+      const fxc = FX[fx] || FX.sweep;
+      shape = buildShapeObj(local, W * 0.5, L.cyLines, 'local', { rad: Math.min(W, H) * 0.035, delaySpread: fxc.delaySpread, dur: fxc.dur }, {
+        xrDelay: fxc.xrDelay, appear: 0.95, hold: 0.75, fade: 0.45, sizeMul: 0.64, bigRate: 0.1, kind: 'line',
         glowA: 0.62, coreRate: 0.25, jitter: Math.max(1.0, fs * 0.035 * 0.3),
+        fx: fx,
         cols: def.cols || [P.gold, P.amber, P.orange]
       });
-    } else if (def.kind === 'sheep') {
-      const s = L.sheeps[def.idx];
-      const local = sampleSheep(s.size, s.flip);
-      // 三只羊配色参考视频：左边金橙、中间正金黄最亮、右边粉紫描边
+    } else if (def.kind === 'goat') {
+      const s = L.goats[def.idx];
+      // 左、中两只用第一张参考图的姿态（朝右腾跃），右边那只用第二张参考图的姿态（朝左腾跃）
+      const local = sampleGoat(s.size, def.idx === 2 ? 'B' : 'A');
+      // 三只公羊配色沿用参考视频：左边金橙、中间正金黄最亮、右边粉紫
+      // （右边不用接近白色的 warm，否则两千多个光点叠在一起会发白，失去粉紫的色调）
       const cols = def.idx === 0 ? [P.amber, P.gold, P.orange]
         : def.idx === 1 ? [P.gold, P.warm, P.amber]
-        : [P.pink, P.purple, P.warm];
-      // 三只羊约好都在 9.05s 散开：越晚出场的羊停留时间越短
-      // （7.58/7.76/7.88 出场 + 0.6s 显形，停留比之前少约半秒）
+        : [P.pink, P.magenta, P.purple];
+      // 三只公羊约好都在 10.11s 散开：越晚出场的停留时间越短
+      // （8.64/8.82/8.94 出场 + 0.6s 显形，停留比之前少约半秒）
       const holdBy = [0.69, 0.87, 0.57];
       shape = buildShapeObj(local, s.x, s.y, 'center', { rad: s.size * 1.05, delaySpread: 0.14, dur: 0.46 }, {
         appear: 0.6, hold: holdBy[def.idx], fade: 0.3,
-        cols: cols, bigRate: 0.1, sizeMul: 0.82, kind: 'sheep',
-        glowA: 1.05, coreRate: 0.5, jitter: s.size * 0.02,   // 抖动打散点阵、颗粒小一点、亮芯降一点 → 金色更自然不糊白
-        arc: s.size * 0.28,                                  // 汇聚时带一点上抛弧线，像被烟花“托”上去
-        driftX: W * 0.036,
-        // 跳跃动作：三只羊各自错开节奏（每秒跳 2 次左右），沿抛物线一蹦一蹦向右跃进；
-        // 起跳时仰头、下落时低头，滞空略微拉长、落地略微压扁 → 有弹性、有生命感
-        hop: H * 0.052, hopFreq: [2.2, 1.95, 2.35][def.idx], hopPh: [0.12, 0.48, 0.78][def.idx],
-        tiltAmp: 0.15, squash: 0.075
+        cols: cols, bigRate: 0.05, sizeMul: 0.75, kind: 'goat',
+        // 光绘质感：光点都落在“亮线”上、点与点叠得很密，所以柔光和亮芯都要收着给，不然会叠成一团白；
+        // 少量十字星芒 + 抖动 → 像一笔一笔画出来的金色光线，还能看见细碎的闪光
+        glowA: 0.35, coreRate: 0.2, jitter: s.size * 0.008,
+        arc: s.size * 0.28                                   // 汇聚时带一点上抛弧线，像被烟花“托”上去
+        // 公羊不做任何动作：不跳、不飘、不转、不拉伸，成形后原地亮着，停够时间就散成金火花
       });
     }
     if (shape) {
@@ -1348,67 +1318,31 @@
       const sh = shapes[i];
       const age = showT - sh.createT;
       if (age > sh.appear + sh.hold + sh.fade) { shapes.splice(i, 1); continue; }
-      // 成形“点亮”瞬间：加一层柔和的金色闪光，数字/文字/卡通羊出现得更有仪式感
+      // 成形“点亮”瞬间：加一层柔和的金色闪光，数字/文字/光绘公羊出现得更有仪式感
       if (!sh.lit && age >= sh.appear * 0.92) {
         sh.lit = true;
         if (sh.kind === 'digit' || sh.kind === 'year' || sh.kind === 'greet' || sh.kind === 'wish' || sh.kind === 'line') {
           addFlash(sh.cx, sh.cy, Math.max(sh.halfW * 1.3, 44), [255, 214, 140], 0.14, 0.26);
-        } else if (sh.kind === 'sheep') {
+        } else if (sh.kind === 'goat') {
           addFlash(sh.cx + sh.driftX * age, sh.cy, Math.max(sh.halfW * 1.1, 40), [255, 220, 160], 0.12, 0.24);
         }
       }
-      // 卡通羊谢幕：保持时间一到，整只羊“嘭”地散成一团金色下垂火花（对应参考视频约 9.05s）
-      if (sh.kind === 'sheep' && !sh.burstDone && age >= sh.appear + sh.hold) {
+      // 光绘公羊谢幕：保持时间一到，整只羊“嘭”地散成一团金色下垂火花（约 10.11s：等「新年快乐」消失、三朵主角烟花慢慢升空炸完，公羊才出场）
+      if (sh.kind === 'goat' && !sh.burstDone && age >= sh.appear + sh.hold) {
         sh.burstDone = true;
         burst(sh.cx + sh.driftX * age, sh.cy, {
           fw: 'willow', cols: [P.gold, P.warm, P.amber], count: 84, speed: 0.085,
           size: 0.9, smokeN: 3, smokeA: 0.9, refA: 0.45
         });
       }
-      // 字形/卡通羊稳定燃烧时，偶尔飘落金色余烬，像真的烟花在燃烧
-      if (age > sh.appear * 0.75 && age < sh.appear + sh.hold + sh.fade * 0.6 && sh.pts.length) {
-        const edx = sh.driftX * age;
-        let edy = 0;
-        let hopArc = 0;
-        if (sh.hop > 0) {
-          // 跳跃：算出当前是第几次跳跃、跳到了哪个阶段 p（0=落地，0.5=最高点，1=再次落地）
-          const hp = age * sh.hopFreq + sh.hopPh;
-          const p = hp - Math.floor(hp);
-          hopArc = Math.sin(Math.PI * p);
-          edy = -sh.hop * 4 * p * (1 - p);
-          // 落地瞬间（p 从接近 1 回到 0）：在蹄子下方溅起一小簇金色尘花，跳跃的“落点感”更强
-          if (sh.lastP !== undefined && p < sh.lastP && age > sh.appear * 0.98) {
-            const bx0 = sh.cx + edx, by0 = sh.cy + sh.halfH * 0.85;
-            for (let k = 0; k < (IS_MOBILE ? 4 : 6); k++) {
-              addSpark(bx0 + rnd(-0.32, 0.32) * sh.halfW, by0 + rnd(-0.06, 0.10) * sh.halfH,
-                rnd(-58, 26) * VS, rnd(-32, 6) * VS, rnd(0.24, 0.48), rnd(0.55, 1.0) * VS,
-                Math.random() < 0.5 ? P.warm : P.gold, { grav: 0.05 * H, drag: 2.0, tw: 6, trail: 0.08 });
-            }
-          }
-          sh.lastP = p;
-        } else if (sh.bobAmp) {
-          edy = Math.sin(age * sh.bobFreq + sh.bobPh) * sh.bobAmp;
-        }
-        // 卡通羊：从尾巴位置持续甩出一串向后拖的金色火星（参考视频里羊尾巴后面拖着长火星）；
-        // 腾空时甩得更旺（hopArc 越大火星越密），落地缓冲时稍微收一点
-        if (sh.kind === 'sheep' && age > sh.appear * 0.9) {
-          sh.tailAcc = (sh.tailAcc || 0) + dt * (IS_MOBILE ? 24 : 36) * (sh.hop > 0 ? (0.55 + 1.05 * hopArc) : 1);
-          while (sh.tailAcc >= 1) {
-            sh.tailAcc -= 1;
-            const tx0 = sh.cx + edx - sh.halfW * 0.98 + rnd(-0.05, 0.08) * sh.halfW;
-            const ty0 = sh.cy + edy - sh.halfH * 0.20 + rnd(-0.12, 0.20) * sh.halfH;
-            addSpark(tx0, ty0, rnd(-42, -14) * VS - sh.driftX * 0.4, rnd(-8, 15) * VS,
-              rnd(0.5, 1.15), rnd(0.72, 1.35) * VS,
-              Math.random() < 0.4 ? P.warm : (Math.random() < 0.5 ? P.gold : P.amber),
-              { grav: 0.03 * H, drag: 1.1, tw: 7, trail: 0.12 });
-          }
-        }
-        // 身体上的零散余烬（羊身上的少一点，主要靠尾巴火星）
-        sh.emberAcc = (sh.emberAcc || 0) + dt * (sh.kind === 'sheep' ? (IS_MOBILE ? 5 : 8) : (IS_MOBILE ? 9 : 15));
+      // 字形稳定燃烧时，偶尔飘落金色余烬，像真的烟花在燃烧；
+      // 光绘公羊不做任何动作（不跳、不飘、不转、不甩火星），羊形原地不动，只保留光点自身的闪烁和成形/散开过程
+      if (sh.kind !== 'goat' && age > sh.appear * 0.75 && age < sh.appear + sh.hold + sh.fade * 0.6 && sh.pts.length) {
+        sh.emberAcc = (sh.emberAcc || 0) + dt * (IS_MOBILE ? 9 : 15);
         while (sh.emberAcc >= 1) {
           sh.emberAcc -= 1;
           const p = sh.pts[(Math.random() * sh.pts.length) | 0];
-          addSpark(p.tx + edx + rnd(-2, 2) * VS, p.ty + edy + rnd(-2, 2) * VS,
+          addSpark(p.tx + rnd(-2, 2) * VS, p.ty + rnd(-2, 2) * VS,
             rnd(-11, 11) * VS, rnd(-4, 13) * VS, rnd(0.5, 1.15), rnd(0.65, 1.25) * VS,
             Math.random() < 0.4 ? P.warm : P.gold, { grav: 0.04 * H, drag: 1.35, tw: 6 });
         }
@@ -1428,31 +1362,16 @@
       const fadeP = clamp((age - (sh.appear + sh.hold)) / sh.fade, 0, 1);
       if (fadeP >= 1) continue;
       const alphaG = 1 - fadeP;
-      // 整体位移：卡通羊一边缓缓向右飘，一边“一蹦一蹦”地跳跃前进（文字形状 driftX/hop/bobAmp 都是 0）
+      // 整体位移：公羊不做任何动作（不跳、不飘、不转、不拉伸），driftX 是 0，所以 dxs / dys 恒为 0，羊形一直待在原地；
+      // 文字形状的 driftX 也是 0。保留这两个变量，下面的柔光、聚拢、散开都统一按这个位移来算
       const dxs = sh.driftX * age;
-      let dys = 0;
-      let rot = 0, scx = 1, scy = 1;
-      if (sh.hop > 0) {
-        const hp = age * sh.hopFreq + sh.hopPh;
-        const p = hp - Math.floor(hp);            // 0=落地，0.5=最高点，1=再次落地
-        const hopArc = Math.sin(Math.PI * p);
-        dys = -sh.hop * 4 * p * (1 - p);          // 抛物线：蹬地→腾空→下落
-        rot = -Math.sin(p * TAU) * sh.tiltAmp;    // 起跳仰头（头在右边，所以是负角）、下落低头
-        scy = 1 + sh.squash * (hopArc - 0.45);    // 滞空略微拉长、落地略微压扁
-        scx = 1 - (scy - 1) * 0.6;                // 横向反向一点点，体积不会忽大忽小
-      } else if (sh.bobAmp) {
-        dys = Math.sin(age * sh.bobFreq + sh.bobPh) * sh.bobAmp;
-      }
-      // 以羊身中心为轴做旋转 / 压扁拉伸（文字形状这一组参数是默认值，等于不变换）
-      const ax = sh.cx + dxs, ay = sh.cy + dys;
-      const cosR = Math.cos(rot), sinR = Math.sin(rot);
-      const hopping = sh.hop > 0 && (rot !== 0 || scy !== 1);
-      // 整体一层柔光，让粒子字/卡通羊更有“烟花燃烧”的光晕感（羊按自身配色，其它统一暖金）
+      const dys = 0;
+      // 整体一层柔光，让粒子字/光绘公羊更有“烟花燃烧”的光晕感（公羊按自身配色，其它统一暖金）
       const glowIn = clamp(age / (sh.appear * 0.55), 0, 1) * alphaG;
       if (glowIn > 0.02) {
         const gr = Math.max(sh.halfW * 1.25, 36);
         const hx0 = sh.cx + dxs, hy0 = sh.cy + dys;
-        const gc = sh.kind === 'sheep' ? sh.cols[0] : [255, 176, 74];
+        const gc = sh.kind === 'goat' ? sh.cols[0] : [255, 176, 74];
         const g = ctx.createRadialGradient(hx0, hy0, 0, hx0, hy0, gr);
         g.addColorStop(0, 'rgba(' + gc[0] + ',' + gc[1] + ',' + gc[2] + ',' + (0.13 * glowIn).toFixed(3) + ')');
         g.addColorStop(0.55, 'rgba(' + gc[0] + ',' + gc[1] + ',' + gc[2] + ',' + (0.06 * glowIn).toFixed(3) + ')');
@@ -1465,50 +1384,60 @@
         if (age < p.delay) continue;
         const tt = age - p.delay;
         const c = sh.cols[p.ci % sh.cols.length];
+        // 光绘公羊是两千多个光点挤在一条条亮线上，单点透明度要压低（op），叠加起来才是“亮而不白”的金色光绘；
+        // 聚拢阶段粒子全挤在中心一小团里，同样要压，不然成形前会闪出一个大白球
+        const op = sh.kind === 'goat' ? 0.42 : 1;
         if (tt < p.dur) {
+          // 飞入 / 展开阶段：每句祝福语用各自的特效缓动（sh.fx）飞到位
           const pr = tt / p.dur;
-          const e = 1 - Math.pow(1 - pr, 3);
-          const x = p.sx + (p.tx - p.sx) * e + dxs;
-          const y = p.sy + (p.ty - p.sy) * e - Math.sin(Math.PI * pr) * sh.arc + dys;
           const pr2 = Math.max(0, pr - 0.16);
-          const e2 = 1 - Math.pow(1 - pr2, 3);
-          const x2 = p.sx + (p.tx - p.sx) * e2 + dxs;
-          const y2 = p.sy + (p.ty - p.sy) * e2 - Math.sin(Math.PI * pr2) * sh.arc + dys;
-          const a = Math.min(1, pr * 4 + 0.15) * alphaG;
-          ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (a * 0.55).toFixed(3) + ')';
-          ctx.lineWidth = Math.max(0.7, p.size * 0.9);
-          ctx.beginPath();
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(x, y);
-          ctx.stroke();
-          dot(x, y, p.size * 1.4, c, a);
-          dot(x, y, p.size * 0.68, [255, 250, 236], a * 0.9);
+          const e = easeFx(sh.fx, pr);
+          const e2 = easeFx(sh.fx, pr2);
+          let x, y, x2, y2;
+          if (sh.fx === 'vortex') {
+            // 旋涡：按极坐标插值（角度从外侧多转的位置转回目标角、半径同步收小）→ 粒子沿着螺旋线旋进字里
+            const rr = p.r1 + (p.r0 - p.r1) * (1 - e), ang = p.a1 + p.da * (1 - e);
+            x = sh.cx + Math.cos(ang) * rr + dxs;
+            y = sh.cy + Math.sin(ang) * rr + dys;
+            const rr2 = p.r1 + (p.r0 - p.r1) * (1 - e2), ang2 = p.a1 + p.da * (1 - e2);
+            x2 = sh.cx + Math.cos(ang2) * rr2 + dxs;
+            y2 = sh.cy + Math.sin(ang2) * rr2 + dys;
+          } else {
+            x = p.sx + (p.tx - p.sx) * e + dxs;
+            y = p.sy + (p.ty - p.sy) * e - Math.sin(Math.PI * pr) * sh.arc + dys;
+            x2 = p.sx + (p.tx - p.sx) * e2 + dxs;
+            y2 = p.sy + (p.ty - p.sy) * e2 - Math.sin(Math.PI * pr2) * sh.arc + dys;
+          }
+          const a = Math.min(1, pr * 4 + 0.15) * alphaG * op;
+          if (sh.fx === 'pop') {
+            // 闪现：粒子不动位置，原地由小到大“啵”地弹出来（半径跟着缓动过冲一下），不画飞行拖尾
+            const sc = 0.15 + 0.85 * e;
+            dot(x, y, p.size * 2.0 * sc, c, a * 0.3 * sh.glowA);
+            dot(x, y, p.size * 1.4 * sc, c, a);
+            dot(x, y, p.size * 0.68 * sc, [255, 250, 236], a * 0.9);
+            if (p.big) glint(x, y, p.size * 5.8 * sc, a * 0.5, [255, 212, 130]);
+          } else {
+            // 其余特效：拖着一段短短的运动拖尾飞到位（落雨是竖直光 streak、合拢是水平 streak、绽放是放射状……）
+            ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (a * 0.55).toFixed(3) + ')';
+            ctx.lineWidth = Math.max(0.7, p.size * 0.9);
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            dot(x, y, p.size * 1.4, c, a);
+            dot(x, y, p.size * 0.68, [255, 250, 236], a * 0.9);
+          }
         } else {
           const tw = 0.62 + 0.38 * Math.sin(time * p.spd + p.ph);
           // 散开阶段：每颗粒子按自己的节奏变淡、抖动变大、慢慢往下掉 → 像真的烟花字碎成星点飘散
           const fa = clamp(1 - fadeP * p.ft, 0, 1);
           if (fa <= 0.03) continue;
           const jit = 0.8 + fadeP * 9;
-          let x = p.tx + dxs + Math.sin(time * p.spd * 0.7 + p.ph) * jit;
-          let y = p.ty + dys + Math.cos(time * p.spd * 0.8 + p.ph) * (0.8 + fadeP * 7) + fadeP * H * 0.035;
-          if (hopping) {
-            // 以羊身中心为轴：先压扁/拉长，再整体旋转一个仰俯角
-            const rxp = (x - ax) * scx, ryp = (y - ay) * scy;
-            x = ax + rxp * cosR - ryp * sinR;
-            y = ay + rxp * sinR + ryp * cosR;
-          }
-          const a = alphaG * fa * (0.55 + 0.45 * tw);
+          const x = p.tx + dxs + Math.sin(time * p.spd * 0.7 + p.ph) * jit;
+          const y = p.ty + dys + Math.cos(time * p.spd * 0.8 + p.ph) * (0.8 + fadeP * 7) + fadeP * H * 0.035;
+          const a = alphaG * fa * (0.55 + 0.45 * tw) * op;
           const sz = p.size * (0.85 + 0.25 * tw);
           dot(x, y, sz * 3.2, c, a * 0.22 * sh.glowA);
-          // 卡通羊腾空时，每颗粒子身后拖一小段运动残影 → 看起来是在向右飞行，而不是一张静态贴纸
-          if (sh.kind === 'sheep') {
-            ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (a * 0.2).toFixed(3) + ')';
-            ctx.lineWidth = Math.max(0.7, sz * 0.85);
-            ctx.beginPath();
-            ctx.moveTo(x - W * 0.008, y + H * 0.0015);
-            ctx.lineTo(x, y);
-            ctx.stroke();
-          }
           dot(x, y, sz, c, a);
           if (p.core) dot(x, y, sz * 0.44, mixWhite(c, 0.45), Math.min(1, a * 1.02));
           if (p.big) glint(x, y, sz * 5.8 * tw, a * 0.58, [255, 212, 130]);
@@ -1582,7 +1511,9 @@
 
     // ================= 5 ~ 10.6s：按参考视频完整复刻 =================
     // 节奏：4.7s 左右两朵大菊花 → 4.96s 中间金色棕榈大扇 → 5~6.4s「新年快乐」逐字写出
-    //       → 7.2s 起「2027」散开 → 7.58s 起三只盘角羊依次现身、9.05s 一起散成金火花
+    //       → 7.2s 起「2027」散开 → 「新年快乐」7.38s 完全消失后，7.40s 起三朵主角烟花依次升空
+    //       → 8.64s 起三只光绘公羊依次现身（爆炸变成羊）、10.11s 一起散成金火花
+    //       → 公羊出场前后（7.36 ~ 10.34s）背景小烟花特意调稀，让三朵主角烟花和公羊更突出
     //       → 9.3s 起天空接连绽放新礼花（10.05s 左右粉 / 冰蓝 / 紫三朵大菊花）
     // 全程下半屏是一条不停歇的低空彩花 + 喷泉 + 彩云带
 
@@ -1599,14 +1530,20 @@
     B(4.84, 0.71, 0.175, { fw: 'ball', cols: [P.white, P.warm], count: 54, speed: 0.032, size: 1.0, smokeN: 1, smokeA: 0.7, refA: 0.4, refW: 0.07 }, 0.28);
     B(4.90, 0.86, 0.105, { fw: 'ball', cols: [P.cyan, P.ice, P.blue], count: 64, speed: 0.042, size: 1.05, smokeN: 1, smokeA: 0.7, refA: 0.4, refW: 0.07 }, 0.28);
 
+    // 公羊出场前后（主角烟花 7.40s 升空 → 公羊 8.64s 现身 → 10.11s 散开）把背景小烟花调稀，
+    // 减少画面里的干扰，让三朵“变公羊”的主角烟花和公羊更突出
+    const QUIET_A = 7.36, QUIET_B = 10.34;
+    const inQuiet = function (t) { return t >= QUIET_A && t <= QUIET_B; };
+
     // 4) 贯穿 4.9 ~ 10.6s 的低空彩色礼花带：约每 0.115s 一朵，左右错落、大小不一
-    //    （固定种子 → 每次打开排布都一样）
+    //    （固定种子 → 每次打开排布都一样）；公羊前后只保留 1/3，其余时段不变
     const lowCols = [
       [P.pink, P.magenta], [P.gold, P.orange], [P.cyan, P.blue], [P.green, P.warm],
       [P.red, P.orange], [P.purple, P.violet], [P.magenta, P.pink], [P.orange, P.gold],
       [P.red, P.pink], [P.blue, P.cyan], [P.green, P.cyan], [P.pink, P.warm]
     ];
     const rngLow = seeded(20271231);
+    let lowI = 0;
     for (let t = 4.72; t <= 10.55; t += 0.115) {
       const xf = 0.09 + rngLow() * 0.84;
       const ah = 0.14 + rngLow() * 0.10;
@@ -1614,7 +1551,10 @@
       const roll = rngLow();
       const big = rngLow() < 0.35;
       const fw = roll < 0.42 ? 'peony' : roll < 0.72 ? 'chrys' : roll < 0.86 ? 'ball' : 'peony';
-      B(t + rngLow() * 0.04, xf, ah, {
+      const tt = t + rngLow() * 0.04;
+      // 随机数照常消耗（保证其它时段的排布不变），只在公羊前后按“每 3 朵留 1 朵”来放
+      if (inQuiet(tt) && (lowI++ % 3 !== 0)) continue;
+      B(tt, xf, ah, {
         fw: fw, cols: cols, count: big ? 72 : 56, speed: big ? 0.09 : 0.07,
         size: big ? 1.0 : 0.9, smokeN: 2, smokeA: 1.15, refA: 0.55, refW: 0.10
       }, 0.26);
@@ -1622,17 +1562,24 @@
 
     // 5) 沿岸不停往上喷的喷泉光柱
     const fntCols = [[P.gold, P.warm], [P.white, P.ice], [P.pink, P.warm], [P.cyan, P.white], [P.green, P.warm]];
+    let fntI = 0;
     for (let t = 4.70; t <= 10.55; t += 0.26) {
       const xf = 0.08 + rngLow() * 0.84;
       const fc = fntCols[(rngLow() * fntCols.length) | 0];
+      // 公羊前后的岸边喷泉减半
+      if (inQuiet(t) && (fntI++ % 2 !== 0)) continue;
       B(t, xf, 0.062, { fw: 'fountain', cols: fc, count: 50, speed: 0.058, size: 0.85, smokeN: 0, refA: 0.3, refW: 0.07 }, 0.2);
     }
 
     // 6) 低空金色/粉色弧形垂落（柳树式弧线，像一把把小伞撑开再垂下）
     for (let t = 5.25; t <= 10.4; t += 0.88) {
       const xf = 0.16 + rngLow() * 0.68;
-      B(t, xf, 0.20 + rngLow() * 0.08, {
-        fw: 'willow', cols: rngLow() < 0.55 ? [P.gold, P.warm] : [P.pink, P.warm],
+      const wh = 0.20 + rngLow() * 0.08;
+      const wcols = rngLow() < 0.55 ? [P.gold, P.warm] : [P.pink, P.warm];
+      // 公羊前后不放这种覆盖面很大的低空垂落烟花，避免和羊叠在一起
+      if (inQuiet(t)) continue;
+      B(t, xf, wh, {
+        fw: 'willow', cols: wcols,
         count: 58, speed: 0.06, size: 0.85, smokeN: 2, smokeA: 0.9, refA: 0.45, refW: 0.09
       }, 0.3);
     }
@@ -1641,23 +1588,31 @@
     const ballCols = [P.cyan, P.violet, P.pink, P.blue, P.magenta, P.ice];
     let ballIdx = 0;
     for (let t = 5.55; t <= 10.45; t += 0.82) {
-      B(t, 0.08 + rngLow() * 0.84, 0.15 + rngLow() * 0.09, {
-        fw: 'ball', cols: [ballCols[ballIdx++ % ballCols.length], P.warm],
+      const bxf = 0.08 + rngLow() * 0.84;
+      const bah = 0.15 + rngLow() * 0.09;
+      const bcol = ballCols[ballIdx++ % ballCols.length];
+      // 公羊前后不放低空圆点球（它们很亮，容易抢公羊的戏）
+      if (inQuiet(t)) continue;
+      B(t, bxf, bah, {
+        fw: 'ball', cols: [bcol, P.warm],
         count: 64, speed: 0.046, size: 1.05, smokeN: 1, smokeA: 0.8, refA: 0.45, refW: 0.08
       }, 0.3);
     }
 
     // 8) 彩云带：贴着低空烟花铺一层粉/紫/白/青烟雾，江面被映得五颜六色
     const cloudCols = [[P.pink, P.white, P.purple], [P.white, P.cyan, P.pink], [P.purple, P.pink, P.gold], [P.cyan, P.white, P.green]];
+    let cloudI = 0;
     for (let t = 4.70; t <= 10.5; t += 0.42) {
       const cxf = 0.20 + rngLow() * 0.60;
       const ccols = cloudCols[(rngLow() * cloudCols.length) | 0];
+      // 公羊前后彩云带只留 1/3：烟雾少一点，天空更透亮，公羊更清楚
+      if (inQuiet(t) && (cloudI++ % 3 !== 0)) continue;
       SC(t, cxf, 0.075, ccols, 8, 0.42, 1.45);
     }
 
-    // 8.5) 10.7 ~ 17.5s 文本祝福阶段：烟花不停，一直保持放烟花的热闹氛围
+    // 8.5) 10.8 ~ 28.1s 文本祝福阶段：烟花不停，一直保持放烟花的热闹氛围
     //      （低空彩花带继续但要稍微疏一点，并且中空烟花只放左右两侧，把画面中间让给文字）
-    for (let t = 10.80; t <= 17.45; t += 0.165) {
+    for (let t = 10.80; t <= 28.11; t += 0.165) {
       const xf = 0.09 + rngLow() * 0.84;
       const ah = 0.14 + rngLow() * 0.10;
       const cols = lowCols[(rngLow() * lowCols.length) | 0];
@@ -1669,12 +1624,12 @@
         size: big ? 0.98 : 0.9, smokeN: 2, smokeA: 1.1, refA: 0.52, refW: 0.09
       }, 0.26);
     }
-    for (let t = 10.85; t <= 17.4; t += 0.40) {
+    for (let t = 10.85; t <= 28.11; t += 0.40) {
       const xf = 0.08 + rngLow() * 0.84;
       const fc = fntCols[(rngLow() * fntCols.length) | 0];
       B(t, xf, 0.062, { fw: 'fountain', cols: fc, count: 42, speed: 0.054, size: 0.82, smokeN: 0, refA: 0.28, refW: 0.07 }, 0.2);
     }
-    for (let t = 11.05; t <= 17.35; t += 0.62) {
+    for (let t = 11.05; t <= 28.06; t += 0.62) {
       const cxf = 0.22 + rngLow() * 0.56;
       const ccols = cloudCols[(rngLow() * cloudCols.length) | 0];
       SC(t, cxf, 0.075, ccols, 6, 0.42, 1.25);
@@ -1682,7 +1637,7 @@
     // 左右两侧的中空烟花（x 只在 0.05~0.22 / 0.78~0.95，避开中间的文字区）
     const sideCols = [[P.pink, P.magenta], [P.cyan, P.blue], [P.gold, P.orange], [P.purple, P.violet], [P.green, P.warm], [P.red, P.pink], [P.white, P.ice], [P.magenta, P.pink]];
     let sideI = 0;
-    for (let t = 10.90; t <= 17.30; t += 0.50) {
+    for (let t = 10.90; t <= 28.06; t += 0.50) {
       const left = (sideI % 2 === 0);
       const xf = left ? (0.05 + rngLow() * 0.17) : (0.78 + rngLow() * 0.17);
       const ah = 0.22 + rngLow() * 0.22;
@@ -1694,30 +1649,24 @@
       sideI++;
     }
 
-    // 9) 羊群散开（9.05s）之后，天空接连绽放的新礼花（对应参考 9.3 ~ 10.3s）
-    B(9.30, 0.06, 0.17, { fw: 'peony', cols: [P.pink, P.warm], count: 44, speed: 0.055, smokeN: 2, refA: 0.45, refW: 0.09 }, 0.28);
-    B(9.32, 0.90, 0.17, { fw: 'peony', cols: [P.gold, P.warm], count: 44, speed: 0.055, smokeN: 2, refA: 0.45, refW: 0.09 }, 0.28);
-    B(9.50, 0.17, 0.40, { fw: 'chrys', cols: [P.gold, P.warm], count: 72, speed: 0.062, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
-    B(9.52, 0.82, 0.39, { fw: 'chrys', cols: [P.white, P.pink, P.ice], count: 72, speed: 0.062, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
-    B(9.72, 0.46, 0.37, { fw: 'peony', cols: [P.gold, P.warm], count: 92, speed: 0.068, size: 1.0, smokeN: 2, refA: 0.5 }, 0.32);
-    B(9.90, 0.50, 0.33, { fw: 'chrys', cols: [P.white, P.gold, P.warm], count: 104, speed: 0.078, size: 1.0, smokeN: 3, refA: 0.55 }, 0.32);
-    B(9.92, 0.29, 0.30, { fw: 'peony', cols: [P.orange, P.pink], count: 76, speed: 0.062, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
-    B(10.04, 0.10, 0.45, { fw: 'chrys', cols: [P.pink, P.magenta, P.warm], count: 128, speed: 0.098, lifeMul: 1.15, size: 1.02, smokeN: 4, refA: 0.58 }, 0.35);
-    B(10.08, 0.36, 0.48, { fw: 'chrys', cols: [P.ice, P.cyan, P.white], count: 116, speed: 0.09, lifeMul: 1.15, size: 1.0, smokeN: 4, refA: 0.55 }, 0.35);
-    B(10.12, 0.80, 0.46, { fw: 'chrys', cols: [P.purple, P.violet, P.pink], count: 132, speed: 0.10, lifeMul: 1.15, size: 1.02, smokeN: 4, refA: 0.58 }, 0.35);
-    B(10.16, 0.50, 0.43, { fw: 'peony', cols: [P.white, P.gold], count: 68, speed: 0.056, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
-    B(10.40, 0.70, 0.30, { fw: 'peony', cols: [P.green, P.cyan], count: 62, speed: 0.06, size: 0.95, smokeN: 2, refA: 0.45 }, 0.3);
-    B(10.46, 0.24, 0.28, { fw: 'peony', cols: [P.pink, P.purple], count: 62, speed: 0.06, size: 0.95, smokeN: 2, refA: 0.45 }, 0.3);
-
-    // ---- 16.5 ~ 19s 零星光点蓄势（能看到升空的火箭拖尾），为 18.9s 起的跨年齐放做铺垫 ----
-    B(16.50, 0.42, 0.28, { fw: 'peony', cols: [P.white, P.warm], count: 30, speed: 0.05 }, 0.55);
-    B(17.25, 0.56, 0.32, { fw: 'peony', cols: [P.gold, P.white], count: 28, speed: 0.048 }, 0.55);
-    B(17.85, 0.38, 0.18, { fw: 'peony', cols: [P.purple, P.pink], count: 46, speed: 0.07, smokeN: 4, smokeA: 1.1 }, 0.55);
-    B(18.35, 0.62, 0.36, { fw: 'peony', cols: [P.white], count: 26, speed: 0.045 }, 0.55);
-    B(18.75, 0.48, 0.34, { fw: 'peony', cols: [P.gold, P.warm], count: 26, speed: 0.045 }, 0.55);
-    B(19.00, 0.70, 0.26, { fw: 'peony', cols: [P.white, P.pink], count: 28, speed: 0.048 }, 0.55);
+    // 9) 羊群散开（10.11s）之后，天空接连绽放的新礼花（对应参考 9.3 ~ 10.3s）
+    //    （开头两朵低空小礼花从 9.30/9.32 挪到 10.18/10.20：羊还在展示的时候不放，画面干净一点）
+    B(10.18, 0.06, 0.17, { fw: 'peony', cols: [P.pink, P.warm], count: 44, speed: 0.055, smokeN: 2, refA: 0.45, refW: 0.09 }, 0.28);
+    B(10.20, 0.90, 0.17, { fw: 'peony', cols: [P.gold, P.warm], count: 44, speed: 0.055, smokeN: 2, refA: 0.45, refW: 0.09 }, 0.28);
+    B(10.12, 0.17, 0.40, { fw: 'chrys', cols: [P.gold, P.warm], count: 72, speed: 0.062, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
+    B(10.14, 0.82, 0.39, { fw: 'chrys', cols: [P.white, P.pink, P.ice], count: 72, speed: 0.062, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
+    B(10.34, 0.46, 0.37, { fw: 'peony', cols: [P.gold, P.warm], count: 92, speed: 0.068, size: 1.0, smokeN: 2, refA: 0.5 }, 0.32);
+    B(10.52, 0.50, 0.33, { fw: 'chrys', cols: [P.white, P.gold, P.warm], count: 104, speed: 0.078, size: 1.0, smokeN: 3, refA: 0.55 }, 0.32);
+    B(10.54, 0.29, 0.30, { fw: 'peony', cols: [P.orange, P.pink], count: 76, speed: 0.062, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
+    B(10.66, 0.10, 0.45, { fw: 'chrys', cols: [P.pink, P.magenta, P.warm], count: 128, speed: 0.098, lifeMul: 1.15, size: 1.02, smokeN: 4, refA: 0.58 }, 0.35);
+    B(10.70, 0.36, 0.48, { fw: 'chrys', cols: [P.ice, P.cyan, P.white], count: 116, speed: 0.09, lifeMul: 1.15, size: 1.0, smokeN: 4, refA: 0.55 }, 0.35);
+    B(10.74, 0.80, 0.46, { fw: 'chrys', cols: [P.purple, P.violet, P.pink], count: 132, speed: 0.10, lifeMul: 1.15, size: 1.02, smokeN: 4, refA: 0.58 }, 0.35);
+    B(10.78, 0.50, 0.43, { fw: 'peony', cols: [P.white, P.gold], count: 68, speed: 0.056, size: 0.95, smokeN: 2, refA: 0.5 }, 0.32);
+    B(11.02, 0.70, 0.30, { fw: 'peony', cols: [P.green, P.cyan], count: 62, speed: 0.06, size: 0.95, smokeN: 2, refA: 0.45 }, 0.3);
+    B(11.08, 0.24, 0.28, { fw: 'peony', cols: [P.pink, P.purple], count: 62, speed: 0.06, size: 0.95, smokeN: 2, refA: 0.45 }, 0.3);
 
     // ---- 23.3 ~ 31.3s 跨年烟花齐放 ----
+    const finStart = burstDefs.length;   // 记住齐放这组烟花在数组里的起始位置，稍后整组后移
     B(23.35, 0.50, 0.44, { fw: 'chrys', cols: [P.white, P.warm], count: 150, speed: 0.17, lifeMul: 1.35, size: 1.15, refA: 0.62 }, 0.5);
     B(24.10, 0.52, 0.46, { fw: 'chrys', cols: [P.ice, P.white, P.blue], count: 155, speed: 0.175, lifeMul: 1.35, size: 1.15, refA: 0.62 }, 0.5);
     B(24.28, 0.24, 0.34, { fw: 'peony', cols: [P.white, P.warm], count: 52, speed: 0.09 }, 0.45);
@@ -1750,41 +1699,89 @@
     B(30.48, 0.82, 0.40, { fw: 'purple', cols: [P.purple, P.violet], count: 76, speed: 0.115 }, 0.4);
     B(30.55, 0.18, 0.42, { fw: 'chrys', cols: [P.pink, P.warm], count: 82, speed: 0.125 }, 0.4);
 
-    // ---- 金色粒子造型（数字 3 2 1、2027、新年快乐、三只卡通盘角羊）----
-    // 羊的出场顺序按参考视频：中间先现身，然后左边、右边，三只都在 9.05s 散开
+    // 已去掉参考视频 11~20 秒段落：跨年烟花齐放（原 23.3s 起）整体后移。
+    // 6.25s = 去掉 11~20 秒段落的 6.0s + 祝福语放慢的 0.25s；
+    // 再 +0.44s 是等「新年快乐」消失后主角烟花才升空，再 +0.62s 是主角烟花升空速度放慢一倍后整体往后顺延
+    // 只挪 finStart 之后的那组齐放烟花（不能用“时间 ≥ 23.3s”来判断，因为文本阶段的彩花带也会超过 23.3s）
+    for (let i = finStart; i < burstDefs.length; i++) {
+      burstDefs[i].t += 7.31;
+    }
+
+    // ---- 金色粒子造型（数字 3 2 1、2027、新年快乐、三只光绘公羊）----
+    // 公羊的出场顺序按参考视频：中间先现身，然后左边、右边，三只都在 10.11s 散开。
+    // 比参考视频的 7.58/9.05 晚了 1.06s：先等「新年快乐」7.38s 完全消失（+0.44s），
+    // 再让三枚主角火箭用一倍慢的速度从 7.40/7.58/7.70s 慢慢升空 1.24s 才炸开（再 +0.62s）
     shapeDefs.push({ t: 1.14, kind: 'digit', text: '3' });
     shapeDefs.push({ t: 2.36, kind: 'digit', text: '2' });
     shapeDefs.push({ t: 3.38, kind: 'digit', text: '1' });
     shapeDefs.push({ t: 4.56, kind: 'year' });
     shapeDefs.push({ t: 4.74, kind: 'greet' });
-    shapeDefs.push({ t: 7.58, kind: 'sheep', idx: 1 });
-    shapeDefs.push({ t: 7.76, kind: 'sheep', idx: 0 });
-    shapeDefs.push({ t: 7.88, kind: 'sheep', idx: 2 });
-    // 一串快闪祝福语：羊散开（9.05s）之后依次显示，每句间隔 0.68s（单句总时长约 0.7s，快速切换不拖沓）
+    shapeDefs.push({ t: 8.64, kind: 'goat', idx: 1 });
+    shapeDefs.push({ t: 8.82, kind: 'goat', idx: 0 });
+    shapeDefs.push({ t: 8.94, kind: 'goat', idx: 2 });
+
+    // ---- 三只光绘公羊专属的“主角烟花”：火箭升空 → 在公羊位置炸开 → 爆炸散开的同时“变”成公羊 ----
+    // 和公羊出场的时间点一一对齐（中间 8.64、左边 8.82、右边 8.94），火箭提前 1.24s 从岸边升空（升空速度比原来慢一倍），
+    // 也就是 7.40 / 7.58 / 7.70s 点火 —— 正好在「新年快乐」7.38s 完全消失之后才开始升空。
+    // 为了比其它烟花更明显、更突出：标上 hero（火箭更粗更亮、尾迹火星更多），
+    // 爆炸的火星更多更大、半径更大、爆开闪光更强，还额外多一圈金色冲击波光环，颜色也和对应的公羊配色呼应
+    const goatFire = [
+      [8.64, 1, [P.gold, P.warm, P.amber]],
+      [8.82, 0, [P.amber, P.gold, P.warm]],
+      [8.94, 2, [P.pink, P.magenta, P.warm]]
+    ];
+    for (let k = 0; k < goatFire.length; k++) {
+      const gs = L.goats[goatFire[k][1]];   // 这只公羊的位置，烟花就在它头顶炸开
+      B(goatFire[k][0], gs.x / W, (horizonY - gs.y) / H, {
+        fw: 'chrys', hero: true, cols: goatFire[k][2], count: 132, speed: 0.146,
+        size: 1.2, lifeMul: 0.8, smokeN: 3, smokeA: 1.1, refA: 0.66, refW: 0.16,
+        flashA: 0.42, flashR: 80
+      }, 1.24);   // 升空用时 1.24s（原 0.62s 的两倍，升得更慢更从容）
+    }
+    // 一串祝福语：羊散开（10.11s）之后依次显示，显示速度与「烟火向星辰 / 所愿皆成真」一致（起笔 0.95s、飘散 0.45s，见 createShape 的 line 分支），
+    // 每句停留 0.75s → 起笔 0.95 + 停留 0.75 = 1.70s，所以句间间隔定为 1.75s（上一句刚开始飘散时下一句正好起笔）
     // 2026落幕 → 2027登场 → 愿我们 → 新的一年 → 健康+n → 好运+n → 财富+n → 凡是过往，皆为序章
     // 前 7 条短句 big=1（字号放大到 1.5 倍）；最后一句「凡是过往 / 皆为序章」两行显示、不要逗号
+    // 每句祝福语配一种不同的“展开特效”（第 4 列，实现见 createShape 的 line 分支 / buildShapeObj / easeFx）：
+    // 落幕=从天而降落雨、登场=从下涌起、愿我们=左右合拢、新的一年=中心绽放、健康=原地闪现、
+    // 好运=旋涡卷入、财富=卷轴刷开、凡是过往=斜向扫入
     const lines = [
-      ['2026落幕', [P.amber, P.gold, P.orange], 1],
-      ['2027登场', [P.gold, P.warm, P.amber], 1],
-      ['愿我们', [P.gold, P.pink, P.warm], 1],
-      ['新的一年', [P.pink, P.gold, P.warm], 1],
-      ['健康+ n', [P.green, P.gold, P.warm], 1],
-      ['好运+ n', [P.gold, P.amber, P.warm], 1],
-      ['财富+ n', [P.orange, P.gold, P.amber], 1],
-      ['凡是过往\n皆为序章', [P.ice, P.white, P.gold], 0]
+      ['2026落幕', [P.amber, P.gold, P.orange], 1, 'rain'],
+      ['2027登场', [P.gold, P.warm, P.amber], 1, 'rise'],
+      ['愿我们', [P.gold, P.pink, P.warm], 1, 'sides'],
+      ['新的一年', [P.pink, P.gold, P.warm], 1, 'star'],
+      ['健康+ n', [P.green, P.gold, P.warm], 1, 'pop'],
+      ['好运+ n', [P.gold, P.amber, P.warm], 1, 'vortex'],
+      ['财富+ n', [P.orange, P.gold, P.amber], 1, 'scroll'],
+      ['凡是过往\n皆为序章', [P.ice, P.white, P.gold], 0, 'diag']
     ];
     for (let i = 0; i < lines.length; i++) {
-      shapeDefs.push({ t: 9.42 + i * 0.68, kind: 'line', text: lines[i][0], cols: lines[i][1], big: lines[i][2] });
+      shapeDefs.push({ t: 10.48 + i * 1.75, kind: 'line', text: lines[i][0], cols: lines[i][1], big: lines[i][2], fx: lines[i][3] });
     }
-    // 「烟火向星辰 / 所愿皆成真」：快闪祝福语之后的两行收束语，约 14.9s 开始写、16.5s 写完、17.7s 前散掉
-    shapeDefs.push({ t: 15.10, kind: 'wish', line: 0 });
-    shapeDefs.push({ t: 15.30, kind: 'wish', line: 1 });
+    // 「烟火向星辰 / 所愿皆成真」：最后一句 22.73s 出现、24.88s 散完 → 25.11s / 25.31s 开始写，停 1.45s，28.2s 前散掉
+    shapeDefs.push({ t: 25.11, kind: 'wish', line: 0 });
+    shapeDefs.push({ t: 25.31, kind: 'wish', line: 1 });
 
-    // 已去掉参考视频 11~20 秒段落：把跨年烟花齐放（原 23.3s 起）整体前移 4.45s → 18.9s 起
+    // ---- 28.3 ~ 29.5s 零星光点蓄势（能看到升空的火箭拖尾），为 30.7s 起的跨年齐放做铺垫 ----
+    // 注意：这几条是后加的，时间直接写成对齐后的绝对时间（齐放的移位已在上面做完）
+    B(28.26, 0.42, 0.28, { fw: 'peony', cols: [P.white, P.warm], count: 30, speed: 0.05 }, 0.55);
+    B(28.65, 0.56, 0.32, { fw: 'peony', cols: [P.gold, P.white], count: 28, speed: 0.048 }, 0.55);
+    B(28.99, 0.38, 0.18, { fw: 'peony', cols: [P.purple, P.pink], count: 46, speed: 0.07, smokeN: 4, smokeA: 1.1 }, 0.55);
+    B(29.21, 0.62, 0.36, { fw: 'peony', cols: [P.white], count: 26, speed: 0.045 }, 0.55);
+    B(29.39, 0.48, 0.34, { fw: 'peony', cols: [P.gold, P.warm], count: 26, speed: 0.045 }, 0.55);
+    B(29.49, 0.70, 0.26, { fw: 'peony', cols: [P.white, P.pink], count: 28, speed: 0.048 }, 0.55);
+    // 所有烟花（只冒烟不升空的烟雾除外）升空过程都至少持续 1 秒：
+    // 把升空提前量 lb 统一抬到不小于 1.02s —— 爆炸时刻 t 完全不变，只是更早从岸边点火、慢慢升上去。
+    // 开头 0~1s 的几朵没法提前到“开演前”点火，它们的 lb 最多就取自己的爆炸时刻 t（第 0 秒就点火）
     for (let i = 0; i < burstDefs.length; i++) {
-      if (burstDefs[i].t >= 23.3) burstDefs[i].t -= 4.45;
+      const d = burstDefs[i];
+      if (d.opts && d.opts.fw === 'smoke') continue;
+      d.lb = Math.min(Math.max(d.lb, 1.02), Math.max(0.2, d.t));
     }
-    burstDefs.sort(function (a, b) { return a.t - b.t; });
+    // 必须按“发射时刻（爆炸时刻 t 减去升空提前量 lb）”排序：主循环是一个顺序指针，
+    // 用 showT >= t - lb 依次触发；如果按爆炸时刻 t 排序，提前量大的烟花（比如升空 1.24s 的主角烟花）
+    // 会被排在它前面的小烟花卡住，导致升空/爆炸被推迟、错过和公羊出场对齐的时间
+    burstDefs.sort(function (a, b) { return (a.t - a.lb) - (b.t - b.lb); });
   }
 
   function triggerDef(def) {
@@ -1887,11 +1884,9 @@
 
   function replayAll() {
     resetShow(true);
-    const bgm = document.getElementById('bgm');
-    if (bgm) {
-      try { bgm.currentTime = 0; } catch (e) {}
-      tryPlayBgm();
-    }
+    // 动画从头重播时，背景音乐也回到 mp3 的第 56 秒重新开始
+    seekBgmToStart();
+    tryPlayBgm();
   }
 
   function bindInteractions() {
@@ -1919,8 +1914,20 @@
     window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
   }
 
-  // 背景音乐：复用生日页同款手机/微信兼容方案（音乐独立循环，不再与演出时间轴强行对齐）
-  let bgmWanted = false, bgmRetry = 0;
+  // 背景音乐：bgm.mp3 固定从第 56 秒开始播（开演起播、重播动画、播完循环都回到 56 秒），
+  // 复用生日页同款手机/微信兼容方案（音乐独立循环，不再与演出时间轴强行对齐）
+  let bgmWanted = false, bgmRetry = 0, bgmNeedSeek = false;
+  // 把音乐拨回起播点（第 56 秒）：能直接拨就拨；音频还没加载出元数据（时长未知）时先记个标记，
+  // 等 loadedmetadata 事件来了再拨，避免 currentTime 赋了也不生效
+  function seekBgmToStart() {
+    const bgm = document.getElementById('bgm');
+    if (!bgm) return;
+    if (bgm.readyState >= 1) {
+      try { bgm.currentTime = BGM_START; } catch (e) {}
+    } else {
+      bgmNeedSeek = true;
+    }
+  }
   function tryPlayBgm() {
     const bgm = document.getElementById('bgm');
     if (!bgm || !bgm.paused) return;
@@ -1945,12 +1952,21 @@
   function setupBgm() {
     const bgm = document.getElementById('bgm');
     if (!bgm) return;
+    // 起播点就是第 56 秒：能拨先拨过去，还没元数据就等 loadedmetadata
+    seekBgmToStart();
+    bgm.addEventListener('loadedmetadata', function () {
+      if (bgmNeedSeek) { bgmNeedSeek = false; try { bgm.currentTime = BGM_START; } catch (e) {} }
+    });
     tryPlayBgm();
     document.addEventListener('WeixinJSBridgeReady', function () { playBgm(); }, false);
     ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (ev) {
       window.addEventListener(ev, playBgm, ev === 'touchstart' || ev === 'touchend' ? { passive: true } : undefined);
     });
-    bgm.addEventListener('ended', function () { bgm.currentTime = 0; tryPlayBgm(); });
+    bgm.addEventListener('ended', function () {
+      // 播完重新循环时回到第 56 秒继续，而不是从 0 秒重头放
+      try { bgm.currentTime = BGM_START; } catch (e) {}
+      tryPlayBgm();
+    });
     bgm.addEventListener('pause', function () {
       if (bgmWanted && !document.hidden && bgm.currentTime > 0.1) setTimeout(tryPlayBgm, 300);
     });
