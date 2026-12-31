@@ -1885,7 +1885,7 @@
     resetShow(true);
     const bgm = document.getElementById('bgm');
     if (bgm) {
-      try { bgm.currentTime = 0; } catch (e) {}
+      bgmCued = false;   // 重播时音乐也回到起始点（第 56 秒）重新播，见 cueBgm
       tryPlayBgm();
     }
   }
@@ -1916,10 +1916,25 @@
   }
 
   // 背景音乐：复用生日页同款手机/微信兼容方案（音乐独立循环，不再与演出时间轴强行对齐）
+  // 背景音乐从 bgm.mp3 的第 56 秒开始播（BGM_START），播到结尾再回到第 56 秒继续循环
+  const BGM_START = 56;
   let bgmWanted = false, bgmRetry = 0;
+  let bgmCued = false;   // 是否已经把进度拨到起始点（第 56 秒）
+  // 把音乐进度拨到第 56 秒；音频元数据还没加载好（duration 还拿不到）时先不动，等 loadedmetadata 事件再拨
+  function cueBgm() {
+    const bgm = document.getElementById('bgm');
+    if (!bgm || bgmCued) return;
+    try {
+      if (!(bgm.duration > BGM_START)) return;   // duration 是 NaN 或比 56 秒还短 → 还没准备好 / 音频不对
+      bgm.currentTime = BGM_START;
+      bgmCued = true;
+    } catch (e) {}
+  }
   function tryPlayBgm() {
     const bgm = document.getElementById('bgm');
-    if (!bgm || !bgm.paused) return;
+    if (!bgm) return;
+    cueBgm();
+    if (!bgm.paused) return;
     try { bgm.muted = false; } catch (e) {}
     const p = bgm.play();
     if (p && p.catch) p.catch(function () {});
@@ -1931,6 +1946,7 @@
     if (bgm.error || bgm.networkState === 3) {
       if (bgmRetry > 4) return;
       bgmRetry++;
+      bgmCued = false;   // 重新加载音频后，加载好元数据要再拨回第 56 秒
       try { bgm.load(); } catch (e) {}
     }
     tryPlayBgm();
@@ -1946,13 +1962,16 @@
     ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown'].forEach(function (ev) {
       window.addEventListener(ev, playBgm, ev === 'touchstart' || ev === 'touchend' ? { passive: true } : undefined);
     });
-    bgm.addEventListener('ended', function () { bgm.currentTime = 0; tryPlayBgm(); });
+    bgm.addEventListener('loadedmetadata', function () { cueBgm(); });
+    // 播到文件结尾：不是回到 0 秒，而是回到第 56 秒接着循环（index.html 里已去掉 loop 属性，否则会从 0 秒重新开始）
+    bgm.addEventListener('ended', function () { bgmCued = false; tryPlayBgm(); });
     bgm.addEventListener('pause', function () {
       if (bgmWanted && !document.hidden && bgm.currentTime > 0.1) setTimeout(tryPlayBgm, 300);
     });
     bgm.addEventListener('error', function () {
       if (!bgmWanted || bgmRetry > 4) return;
       bgmRetry++;
+      bgmCued = false;   // 同上：重试加载后要再拨回第 56 秒
       setTimeout(function () { try { bgm.load(); } catch (e) {} tryPlayBgm(); }, 1500);
     });
     document.addEventListener('visibilitychange', function () {
